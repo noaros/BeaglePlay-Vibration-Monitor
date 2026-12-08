@@ -1,8 +1,8 @@
 # Yocto build for the BeaglePlay (TI AM625), pinned to scarthgap (5.0 LTS).
 # Build: kas build kas.yml
 #
-# Every layer is fixed to a commit, so the same file always gives the same
-# sources. Move to newer commits only on purpose, by editing them here.
+# Every layer is pinned to a commit, so the sources never change unless the
+# commits here are edited.
 
 header:
   version: 14
@@ -11,9 +11,8 @@ machine: beagleplay-ti
 distro: poky
 target: core-image-minimal
 
-# Downloads and the shared-state cache grow to tens of GB, so keep them
-# outside the repo checkout: in yocto-cache/ next to it. Setting DL_DIR or
-# SSTATE_DIR in the environment before running kas overrides these.
+# Downloads and shared state grow to tens of GB: keep them in yocto-cache/
+# next to the checkout. DL_DIR or SSTATE_DIR in the environment override this.
 local_conf_header:
   cache: |
     DL_DIR ?= "${TOPDIR}/../../yocto-cache/downloads"

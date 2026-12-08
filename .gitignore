@@ -1,0 +1,7 @@
+# kas checks out the layers and builds here by default; keep them out of git
+/build/
+/poky/
+/meta-openembedded/
+/meta-arm/
+/meta-ti/
+/meta-arago/

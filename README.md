@@ -8,7 +8,7 @@ Iterations in order, oldest first. Each is a small piece of the goal above.
 
 ### 1. Pin the Yocto layers
 
-Started Dec 8, 2026 · in progress
+Started Dec 8, 2026 · done Dec 8, 2026
 
 Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-arago to commits on the scarthgap branch. It builds a plain `core-image-minimal` for now.
 
@@ -16,4 +16,4 @@ Decision (Dec 8): machine `beagleplay-ti` (meta-ti-bsp, TI's linux-ti-staging ke
 
 Done when: `kas checkout` fetches the layers and `kas build kas.yml` is the only command needed to build the first image.
 
-Result: (filled in when done)
+Result: `kas.yml` added. `kas checkout` cloned all five repos and checked each out at its pinned commit (poky Dec 3, meta-openembedded Nov 23, meta-arm Sep 2, meta-ti Nov 13, meta-arago Aug 28, all 2026). A check of each layer's `layer.conf` found every layer compatible with scarthgap and every declared layer dependency present. Not yet run: BitBake itself, which first parses the layers during the build in the next iteration.

@@ -21,3 +21,13 @@ Machine: `beagleplay-ti` (TI's kernel, the one in TI's Processor SDK) rather tha
 Done when: `kas checkout` fetches every layer at its pinned commit, and every layer is compatible with scarthgap with its dependencies present. Proving the build moved to iteration 2.
 
 Result: all five repos checked out at their pinned commits, and every layer passed both checks. BitBake has not run yet.
+
+### 2. Build the image
+
+Planned Dec 8, 2026
+
+Plan: run `kas build kas.yml` on the build host and fix whatever stops it. Fixes go in `kas.yml` or the host's packages: no new layers, recipes or image contents yet, so the target stays `core-image-minimal`. Note the build time, the disk used by `yocto-cache/` and `build/`, and any warnings.
+
+Done when: the build finishes with no errors and `build/tmp/deploy/images/beagleplay-ti/` holds `core-image-minimal-beagleplay-ti.rootfs.wic.xz` (meta-ti's K3 machines also make `.wic.bmap` and `.tar.xz`). Booting it on the board is left for a later iteration.
+
+Result: not run yet.

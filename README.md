@@ -10,7 +10,9 @@ Iterations in order, oldest first. Each is a small piece of the goal above.
 
 Started Dec 8, 2026 · in progress
 
-Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-arago to commits on the scarthgap branch, with the BeaglePlay machine name checked in meta-ti. It builds a plain `core-image-minimal` for now.
+Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-arago to commits on the scarthgap branch. It builds a plain `core-image-minimal` for now.
+
+Decision (Dec 8): machine `beagleplay-ti` (meta-ti-bsp, TI's linux-ti-staging kernel) rather than `beagleplay` (meta-beagle, BeagleBoard.org's kernel and U-Boot). TI's kernel is the one TI ships for the AM62x in its Processor SDK, and this project uses none of the BeagleBoard-specific extras (mikroBUS add-on board support, wireless co-processor). It may also leave the mikroBUS SPI pins free for the accelerometer; to be confirmed. `beagleplay` is the fallback if the first boot fails, a one-line change.
 
 Done when: `kas checkout` fetches the layers and `kas build kas.yml` is the only command needed to build the first image.
 

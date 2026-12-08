@@ -1,6 +1,16 @@
 # BeaglePlay-Vibration-Monitor
 
-**Goal (planned, no code yet):** an edge AI vibration monitor on a BeaglePlay (TI AM625) running a custom Yocto Linux image. A BMI160 accelerometer is read through my own Linux kernel driver (IIO framework, device-tree overlay). An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime and aims to detect two fan faults, an imbalanced blade and a blocked intake. Results will report detection rate for each fault, false-alarm rate, inference time, and CPU and memory use, compared against a simple threshold on the vibration peak at the fan's rotation frequency.
+**Goal (in progress):** an edge AI vibration monitor on a BeaglePlay (TI AM625) running a custom Yocto Linux image. A BMI160 accelerometer is read through my own Linux kernel driver (IIO framework, device-tree overlay). An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime and aims to detect two fan faults, an imbalanced blade and a blocked intake. Results will report detection rate for each fault, false-alarm rate, inference time, and CPU and memory use, compared against a simple threshold on the vibration peak at the fan's rotation frequency.
+
+## Build
+
+Needs kas 4 or later (tested with 5.5; `pip install kas`) and a Linux host with 100+ GB free. From the repo root:
+
+```
+kas build kas.yml
+```
+
+Downloads and the build cache go in `yocto-cache/` next to the repo checkout, not inside it.
 
 ## Log
 
@@ -8,7 +18,7 @@ Iterations in order, oldest first. Each is a small piece of the goal above.
 
 ### 1. Pin the Yocto layers
 
-Started Dec 8, 2026 · done Dec 8, 2026
+Started Dec 8, 2026 · checkout verified Dec 8, 2026; the build itself is checked in iteration 2
 
 Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-arago to commits on the scarthgap branch. It builds a plain `core-image-minimal` for now.
 

@@ -11,6 +11,14 @@ machine: beagleplay-ti
 distro: poky
 target: core-image-minimal
 
+# Downloads and the shared-state cache grow to tens of GB, so keep them
+# outside the repo checkout: in yocto-cache/ next to it. Setting DL_DIR or
+# SSTATE_DIR in the environment before running kas overrides these.
+local_conf_header:
+  cache: |
+    DL_DIR ?= "${TOPDIR}/../../yocto-cache/downloads"
+    SSTATE_DIR ?= "${TOPDIR}/../../yocto-cache/sstate-cache"
+
 repos:
   # Yocto base: BitBake, OpenEmbedded-Core, poky distro settings
   poky:

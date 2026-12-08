@@ -2,15 +2,9 @@
 
 **Goal (in progress):** an edge AI vibration monitor on a BeaglePlay (TI AM625) running a custom Yocto Linux image. A BMI160 accelerometer is read through my own Linux kernel driver (IIO framework, device-tree overlay). An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime and aims to detect two fan faults, an imbalanced blade and a blocked intake. Results will report detection rate for each fault, false-alarm rate, inference time, and CPU and memory use, compared against a simple threshold on the vibration peak at the fan's rotation frequency.
 
-## Build
+## Results
 
-Needs kas 4 or later (tested with 5.5; `pip install kas`) and a Linux host with 100+ GB free. From the repo root:
-
-```
-kas build kas.yml
-```
-
-Downloads and the build cache go in `yocto-cache/` next to the repo checkout, not inside it.
+None yet.
 
 ## Log
 

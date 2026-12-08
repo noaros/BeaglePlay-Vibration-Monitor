@@ -4,9 +4,9 @@
 
 ## Log
 
-Iterations in order, oldest first. Each names the spec step it belongs to.
+Iterations in order, oldest first. Each is a small piece of the goal above.
 
-### 1. Pin the Yocto layers (step 1: image)
+### 1. Pin the Yocto layers
 
 Started Dec 8, 2026 · in progress
 

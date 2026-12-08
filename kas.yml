@@ -11,8 +11,12 @@ machine: beagleplay-ti
 distro: poky
 target: core-image-minimal
 
-# Downloads and shared state grow to tens of GB: keep them in yocto-cache/
-# next to the checkout. DL_DIR or SSTATE_DIR in the environment override this.
+# Downloads and shared state grow to tens of GB: keep them outside the
+# checkout, in yocto-cache/ two folders above the build folder. That is next
+# to the checkout only when kas runs from the checkout with its default build
+# folder. With kas-container or KAS_BUILD_DIR, set DL_DIR and SSTATE_DIR in the
+# environment instead (they override these lines), or the cache is lost or
+# unwritable.
 local_conf_header:
   cache: |
     DL_DIR ?= "${TOPDIR}/../../yocto-cache/downloads"

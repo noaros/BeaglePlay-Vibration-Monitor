@@ -1,5 +1,7 @@
 # Yocto build for the BeaglePlay (TI AM625), pinned to scarthgap (5.0 LTS).
 # Build: kas build kas.yml
+# Output: build/deploy-ti/images/beagleplay-ti/ (meta-ti's TI_COMMON_DEPLOY,
+# not the usual build/tmp/deploy/).
 #
 # Every layer is pinned to a commit, so the sources never change unless the
 # commits here are edited.
@@ -22,9 +24,12 @@ local_conf_header:
     DL_DIR ?= "${TOPDIR}/../../yocto-cache/downloads"
     SSTATE_DIR ?= "${TOPDIR}/../../yocto-cache/sstate-cache"
   # Delete each recipe's work folder once it is built, so build/ stays small.
-  # To keep one for debugging, add it to RM_WORK_EXCLUDE.
+  # Recipes being changed stay excluded, so a change rebuilds only what it
+  # touches instead of unpacking and compiling from scratch. Add this
+  # project's own recipes here as they arrive.
   disk: |
     INHERIT += "rm_work"
+    RM_WORK_EXCLUDE += "linux-ti-staging"
 
 repos:
   # Yocto base: BitBake, OpenEmbedded-Core, poky distro settings

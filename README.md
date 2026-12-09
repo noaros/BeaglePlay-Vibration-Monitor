@@ -40,10 +40,10 @@ Result: built with no errors. All 6817 tasks succeeded and the image is in `buil
 
 ### 3. Make the image loggable
 
-Planned Dec 9, 2026
+Started and done Dec 9, 2026
 
 Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature is enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed. For development only: it comes out before the image is used anywhere but on my desk. No other changes.
 
 Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2. Booting on the board is the next iteration.
 
-Result: not run yet.
+Result: rebuilt with no errors or warnings in under 2 minutes. Of 6817 tasks, 15 ran (the rootfs and image steps) and the rest came from the shared-state cache. The new image's `/etc/passwd` has `root::0:0:...` (empty password field, was `root:*`), and its manifest is identical to iteration 2's, so the packages did not change. The new `core-image-minimal-beagleplay-ti.rootfs.wic.xz` is 31 MB, as before. Not yet booted.

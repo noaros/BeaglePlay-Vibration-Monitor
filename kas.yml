@@ -30,6 +30,11 @@ local_conf_header:
   disk: |
     INHERIT += "rm_work"
     RM_WORK_EXCLUDE += "linux-ti-staging"
+  # Development only: let root log in on the serial console with no password.
+  # Without it, poky locks the root account. Remove before the image is used
+  # anywhere but on the desk.
+  login: |
+    EXTRA_IMAGE_FEATURES += "empty-root-password"
 
 repos:
   # Yocto base: BitBake, OpenEmbedded-Core, poky distro settings

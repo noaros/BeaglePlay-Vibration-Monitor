@@ -16,11 +16,11 @@ Started and done Dec 8, 2026
 
 Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-arago to scarthgap commits, building a plain `core-image-minimal` for now.
 
-Machine: `beagleplay-ti` (TI's kernel, the one in TI's Processor SDK) rather than `beagleplay` (BeagleBoard.org's kernel and U-Boot), because this project uses none of the BeagleBoard extras. It may also leave the mikroBUS SPI pins free; to be confirmed. If the first boot fails, switching to `beagleplay` is a one-line change.
+Machine: `beagleplay-ti` (TI's kernel, the one in TI's Processor SDK) rather than `beagleplay` (BeagleBoard.org's kernel and U-Boot), because this project uses none of the BeagleBoard extras. It may also leave the mikroBUS SPI pins free; to be confirmed.
 
 Done when: `kas checkout` fetches every layer at its pinned commit, and every layer is compatible with scarthgap with its dependencies present.
 
-Result: all five repos checked out at their pinned commits, and every layer passed both checks. BitBake has not run yet.
+Result: all five repos checked out at their pinned commits, and every layer passed both checks.
 
 ### 2. Build the image
 

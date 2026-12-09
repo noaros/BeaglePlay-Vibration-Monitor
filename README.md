@@ -1,6 +1,6 @@
 # BeaglePlay-Vibration-Monitor
 
-**Goal (in progress):** an edge AI vibration monitor on a BeaglePlay (TI AM625) running a custom Yocto Linux image. A BMI160 accelerometer is read through my own Linux kernel driver (IIO framework, device-tree overlay). An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime and aims to detect two fan faults, an imbalanced blade and a blocked intake. Results will report detection rate for each fault, false-alarm rate, inference time, and CPU and memory use, compared against a simple threshold on the vibration peak at the fan's rotation frequency.
+**Goal (in progress):** an edge AI vibration monitor on a BeaglePlay (TI AM625) running a custom Yocto Linux image. A BMI160 accelerometer is read through my own Linux kernel driver (IIO framework, device-tree overlay), written for this project instead of using the mainline `bmi160` driver. An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime and aims to detect two fan faults, an imbalanced blade and a blocked intake. Results will report detection rate for each fault, false-alarm rate, inference time, and CPU and memory use, compared against a simple threshold on the vibration peak at the fan's rotation frequency.
 
 ## Results
 
@@ -16,7 +16,7 @@ Started and done Dec 8, 2026
 
 Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-arago to scarthgap commits, building a plain `core-image-minimal` for now.
 
-Machine: `beagleplay-ti` (TI's kernel, the one in TI's Processor SDK) rather than `beagleplay` (BeagleBoard.org's kernel and U-Boot), because this project uses none of the BeagleBoard extras. It may also leave the mikroBUS SPI pins free; to be confirmed.
+Machine: `beagleplay-ti` (TI's kernel, the one in TI's Processor SDK) rather than `beagleplay` (BeagleBoard.org's kernel and U-Boot), because this project uses none of the BeagleBoard extras.
 
 Done when: `kas checkout` fetches every layer at its pinned commit, and every layer is compatible with scarthgap with its dependencies present.
 
@@ -38,11 +38,11 @@ Result: built with no errors. All 6817 tasks succeeded and the image is in `buil
 - Disk at the end: `yocto-cache/` 15 GB (downloads 12 GB, shared state 4 GB), `build/` 14 GB.
 - Warnings: 13 (each counted once across both runs), all of one kind ("Failed to fetch URL ..., attempting MIRRORS"), caused by the proxy above. None from building.
 
-### 3. Make the image loggable
+### 3. Allow root login on the serial console
 
 Started and done Dec 9, 2026
 
-Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature is enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed.
+Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature should be enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed.
 
 Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2.
 

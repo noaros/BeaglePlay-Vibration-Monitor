@@ -24,8 +24,8 @@ local_conf_header:
     DL_DIR ?= "${TOPDIR}/../../yocto-cache/downloads"
     SSTATE_DIR ?= "${TOPDIR}/../../yocto-cache/sstate-cache"
   # Delete each recipe's work folder once it is built, so build/ stays small.
-  # Recipes being changed stay excluded, so a change rebuilds only what it
-  # touches instead of unpacking and compiling from scratch. Add this
+  # The kernel stays excluded, so a change rebuilds only what it touches
+  # instead of unpacking and compiling from scratch. Add this
   # project's own recipes here as they arrive.
   disk: |
     INHERIT += "rm_work"

@@ -42,7 +42,7 @@ Result: built with no errors. All 6817 tasks succeeded and the image is in `buil
 
 Started and done Dec 9, 2026
 
-Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature is enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed. For development only: it comes out before the image is used anywhere but on my desk. No other changes.
+Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature is enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed. No other changes.
 
 Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2. Booting on the board is the next iteration.
 

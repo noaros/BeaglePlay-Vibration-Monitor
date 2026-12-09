@@ -24,10 +24,16 @@ Result: all five repos checked out at their pinned commits, and every layer pass
 
 ### 2. Build the image
 
-Planned Dec 8, 2026
+Started Dec 8, done Dec 9, 2026
 
 Plan: run `kas build kas.yml` on the build host and fix whatever stops it. Fixes go in `kas.yml` or the host's packages: no new layers, recipes or image contents yet, so the target stays `core-image-minimal`. Note the build time, the disk used by `yocto-cache/` and `build/`, and any warnings.
 
 Done when: the build finishes with no errors and `build/tmp/deploy/images/beagleplay-ti/` holds `core-image-minimal-beagleplay-ti.rootfs.wic.xz` (meta-ti's K3 machines also make `.wic.bmap` and `.tar.xz`). Booting it on the board is left for a later iteration.
 
-Result: not run yet.
+Result: built with no errors. All 6817 tasks succeeded and the image is there, but in `build/deploy-ti/images/beagleplay-ti/`, not `build/tmp/deploy/...`: meta-ti puts all its output in `deploy-ti/` (`TI_COMMON_DEPLOY`). It holds `core-image-minimal-beagleplay-ti.rootfs.wic.xz` (31 MB), its `.wic.bmap` and `.tar.xz`, and the boot files (`tiboot3.bin`, `tispl.bin`, `u-boot.img`). The kernel is TI's 6.12.57 (`linux-ti-staging`), with U-Boot 2025.01.
+
+- Build host: a cloud Linux container (Ubuntu 24.04, 4 cores, 15 GB RAM, about 60 GB free disk). Its network proxy took connections only from root, and BitBake will not run as root, so every HTTPS fetch by the build user failed. Most sources came from the Yocto source mirror instead. The kernel's git history (5.3 GB) came too slowly that way, so I cloned it as root into `yocto-cache/downloads/git2/`. A normal build host needs none of this.
+- Fix in `kas.yml`: `INHERIT += "rm_work"`, so each recipe's work folder is deleted once built. Added to keep `build/` within the disk.
+- Time: 4 h 14 min from start to finish, but not a clean measure. The container was restarted once, and about an hour went on the slow kernel download. The last restart, which built only the kernel and the image (54 tasks), took 18 minutes.
+- Disk at the end: `yocto-cache/` 15 GB (downloads 12 GB, shared state 4 GB), `build/` 14 GB.
+- Warnings: 13 (each counted once across the restarts), all of one kind ("Failed to fetch URL ..., attempting MIRRORS"), caused by the proxy above. None from building.

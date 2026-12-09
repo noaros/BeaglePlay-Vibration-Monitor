@@ -21,6 +21,10 @@ local_conf_header:
   cache: |
     DL_DIR ?= "${TOPDIR}/../../yocto-cache/downloads"
     SSTATE_DIR ?= "${TOPDIR}/../../yocto-cache/sstate-cache"
+  # Delete each recipe's work folder once it is built, so build/ stays small.
+  # To keep one for debugging, add it to RM_WORK_EXCLUDE.
+  disk: |
+    INHERIT += "rm_work"
 
 repos:
   # Yocto base: BitBake, OpenEmbedded-Core, poky distro settings

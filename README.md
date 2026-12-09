@@ -38,14 +38,12 @@ Result: built with no errors. All 6817 tasks succeeded and the image is in `buil
 - Disk at the end: `yocto-cache/` 15 GB (downloads 12 GB, shared state 4 GB), `build/` 14 GB.
 - Warnings: 13 (each counted once across both runs), all of one kind ("Failed to fetch URL ..., attempting MIRRORS"), caused by the proxy above. None from building.
 
-### 3. Boot it on the board
+### 3. Make the image loggable
 
 Planned Dec 9, 2026
 
-Plan: write the iteration 2 image to a microSD card with `bmaptool`, then boot the BeaglePlay from the card, holding the USR button at power-on (without it, the board boots the Debian on its eMMC). Watch the boot on the 3-pin debug UART header (`ttyS2`, 115200 baud) through a 3.3 V USB-serial adapter. The image as built cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). So first add `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. This is for development only and comes out before the image is used anywhere but on my desk. No other changes to the image.
+Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature is enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed. For development only: it comes out before the image is used anywhere but on my desk. No other changes.
 
-Once logged in, note: the boot chain seen on the console (TI's R5 SPL, A53 SPL, U-Boot, GRUB, kernel), the time from power-on to the login prompt, `uname -a`, the model in `/proc/device-tree/model`, 4 CPUs in `/proc/cpuinfo`, total memory in `/proc/meminfo`, and that `/` is the card's second partition. Also check what the kernel does with the mikroBUS SPI (MCSPI2), left open in iteration 1: whether a device is bound to it, and to which driver, under `/sys/bus/spi/`.
-
-Done when: the board boots from the card to a root shell on the serial console, running the 6.12.57 TI kernel built in iteration 2 (plus the login change), with no kernel panics or failed init scripts. Networking and anything past a shell are left for later iterations.
+Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2. Booting on the board is the next iteration.
 
 Result: not run yet.

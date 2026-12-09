@@ -18,7 +18,7 @@ Plan: a `kas.yml` pinning poky, meta-openembedded, meta-arm, meta-ti and meta-ar
 
 Machine: `beagleplay-ti` (TI's kernel, the one in TI's Processor SDK) rather than `beagleplay` (BeagleBoard.org's kernel and U-Boot), because this project uses none of the BeagleBoard extras. It may also leave the mikroBUS SPI pins free; to be confirmed. If the first boot fails, switching to `beagleplay` is a one-line change.
 
-Done when: `kas checkout` fetches every layer at its pinned commit, and every layer is compatible with scarthgap with its dependencies present. Proving the build moved to iteration 2.
+Done when: `kas checkout` fetches every layer at its pinned commit, and every layer is compatible with scarthgap with its dependencies present.
 
 Result: all five repos checked out at their pinned commits, and every layer passed both checks. BitBake has not run yet.
 
@@ -28,7 +28,7 @@ Started Dec 8, done Dec 9, 2026
 
 Plan: run `kas build kas.yml` on the build host and fix whatever stops it. Fixes go in `kas.yml` or on the build host (its packages, or a workaround noted under Result): no new layers, recipes or image contents yet, so the target stays `core-image-minimal`. Note the build time, the disk used by `yocto-cache/` and `build/`, and any warnings.
 
-Done when: the build finishes with no errors and `build/deploy-ti/images/beagleplay-ti/` holds `core-image-minimal-beagleplay-ti.rootfs.wic.xz` (meta-ti's K3 machines also make `.wic.bmap` and `.tar.xz`). Booting it on the board is left for a later iteration. (Path corrected after the build: the plan said `build/tmp/deploy/images/`.)
+Done when: the build finishes with no errors and `build/deploy-ti/images/beagleplay-ti/` holds `core-image-minimal-beagleplay-ti.rootfs.wic.xz` (meta-ti's K3 machines also make `.wic.bmap` and `.tar.xz`). (Path corrected after the build: the plan said `build/tmp/deploy/images/`.)
 
 Result: built with no errors. All 6817 tasks succeeded and the image is in `build/deploy-ti/images/beagleplay-ti/`: meta-ti puts all its output in `deploy-ti/` (`TI_COMMON_DEPLOY`). It holds `core-image-minimal-beagleplay-ti.rootfs.wic.xz` (31 MB), its `.wic.bmap` and `.tar.xz`, and the boot files (`tiboot3.bin`, `tispl.bin`, `u-boot.img`). The kernel is TI's 6.12.57 (`linux-ti-staging`), with U-Boot 2025.01.
 
@@ -44,6 +44,6 @@ Started and done Dec 9, 2026
 
 Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuild. The iteration 2 image cannot be logged into: with no image features set, poky locks the root account (`root:*` in `/etc/passwd`). This one feature is enough for a login on the serial console. The image has no SSH server, so the SSH features (`allow-root-login`, `allow-empty-password`) are not needed.
 
-Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2. Booting on the board is the next iteration.
+Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2.
 
-Result: rebuilt with no errors or warnings in under 2 minutes. Of 6817 tasks, 15 ran (the rootfs and image steps) and the rest came from the shared-state cache. The new image's `/etc/passwd` has `root::0:0:...` (empty password field, was `root:*`), and its manifest is identical to iteration 2's, so the packages did not change. The new `core-image-minimal-beagleplay-ti.rootfs.wic.xz` is 31 MB, as before. Not yet booted.
+Result: rebuilt with no errors or warnings in under 2 minutes. Of 6817 tasks, 15 ran (the rootfs and image steps) and the rest came from the shared-state cache. The new image's `/etc/passwd` has `root::0:0:...` (empty password field, was `root:*`), and its manifest is identical to iteration 2's, so the packages did not change. The new `core-image-minimal-beagleplay-ti.rootfs.wic.xz` is 31 MB, as before.

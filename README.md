@@ -47,3 +47,11 @@ Plan: add `empty-root-password` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebui
 Done when: the rebuild finishes with no errors, root's password field is empty in the new image's `/etc/passwd`, and the image manifest (its package list) is the same as in iteration 2.
 
 Result: rebuilt with no errors or warnings in under 2 minutes. Of 6817 tasks, 15 ran (the rootfs and image steps) and the rest came from the shared-state cache. The new image's `/etc/passwd` has `root::0:0:...` (empty password field, was `root:*`), and its manifest is identical to iteration 2's, so the packages did not change. The new `core-image-minimal-beagleplay-ti.rootfs.wic.xz` is 31 MB, as before.
+
+### 4. Boot it on the board
+
+Started Dec 10, 2026
+
+Plan: the driver, the device-tree overlay and the model in the goal all run on the BeaglePlay, and the image has only been built, never run there. Write the iteration 3 image to a microSD card with `bmaptool copy` (using its `.wic.bmap`) and boot the board from it, holding the USR button at power-on so it boots from the card, not the eMMC. Log in on the debug UART header with a 3.3 V USB-serial adapter at 115200 baud. No changes to `kas.yml` or the image. Note the time from power-on to the login prompt, and any errors or warnings in the boot log.
+
+Done when: the board boots from the card to a login prompt on the serial console, root logs in with no password, `uname -r` shows TI's 6.12.57 kernel, and `nproc` shows 4 cores.

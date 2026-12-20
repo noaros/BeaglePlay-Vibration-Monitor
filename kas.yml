@@ -1,0 +1,35 @@
+# kas project file: layers pinned to exact commits for a reproducible build.
+header:
+  version: 14
+
+machine: beagleplay-ti
+distro: poky
+target: core-image-minimal
+
+repos:
+  poky:
+    url: https://git.yoctoproject.org/poky
+    branch: scarthgap
+    commit: 682da15addebe9292c26e9d0f3877fd2712fa7b5
+    layers:
+      meta:
+      meta-poky:
+
+  meta-arm:
+    url: https://git.yoctoproject.org/meta-arm
+    branch: scarthgap
+    commit: 0a4b911d9fd63ab29c4532a907fae3282dbdcfe4
+    layers:
+      meta-arm:
+      meta-arm-toolchain:
+
+  meta-ti:
+    url: https://git.yoctoproject.org/meta-ti
+    branch: scarthgap
+    commit: 1b07747ad068ca7debcd3c7a6c8f9f9cb3ba4301
+    layers:
+      meta-ti-bsp:
+
+local_conf_header:
+  base: |
+    INHERIT += "rm_work"

@@ -108,6 +108,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - The timestamp jump of **P23** didn't come back: intervals stay within 602–655 µs in every run, SD load included. The steps of up to about 35 µs where one batch meets the next are the grid's phase corrections from the length-read time; within a batch the spacing is the estimated period, 618.13 µs, matching the sensor's measured rate (S33).
   - What's left of the CPU cost is mostly the SPI burst: about 450 bytes at 1 MHz per interrupt. A faster SPI clock (the BMI160 allows 10 MHz) would cut it further, if the jumper wiring allows it.
 
+- **S40.** Started the fan setup (the 6 cm 5 V USB fan as the vibration source). Physical plan: BMI160 breakout fixed rigidly to the fan's frame (thin double-sided tape, hot glue or a zip tie; no foam or putty, which damp the vibration), in a marked spot and orientation kept the same for every recording; jumper wires unchanged and taped down between fan and board so they neither pull on the header nor add their own vibration; fan in a fixed place on a hard surface, powered from a separate USB charger so its motor noise and current stay off the board's supply. The fan has **11 blades**, so the blade-pass frequency is 11× the rotation frequency. At 1600 Hz sampling it must stay below about 640 Hz to be measured cleanly, which holds only up to about 58 rotations per second (3,490 RPM); the fan's real speed comes from the first fan-on recording. If blade-pass is higher, the rotation peak and its low harmonics (where an imbalanced blade shows) are still well within range, and the BMI160's gyro can sample at up to 3200 Hz as a fallback.
+
 ### Problems
 
 - **P1. poky did not answer over `git://`.** Found in S3; fixed in S3.

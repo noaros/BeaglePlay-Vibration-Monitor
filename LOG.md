@@ -18,6 +18,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S8.** Booted the board from the card (USR button held at power-on) with the serial console captured. Boot chain worked end to end: R5 SPL, A53 SPL, U-Boot 2025.01, GRUB 2.12 (via U-Boot's EFI boot), then TI's kernel 6.12.57 (`Machine model: BeagleBoard.org BeaglePlay`, AM62X SR1.0 GP, 2 GiB DRAM). Root file system mounted from the card at about 2.6 s, SysV init reached runlevel 5 and the login prompt appeared on the serial console. Boot messages: **→ P6, P7, P8**. Stopping the capture: **→ P9**. Logging in: **→ P5**.
 - **S9.** Added `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml` and rebuilt: 6817 tasks, 15 rerun, no warnings or errors (**fixes P5**, in the build).
 - **S10.** Reflashed the card with the rebuilt image (3.5 s with `bmaptool`). Checked on the card before booting: root's password field in `/etc/passwd` is now empty (the image has no `/etc/shadow`), where before the account was locked (**P5**).
+- **S11.** Booted the reflashed card and logged in as root on the serial console (**fixes P5**, confirmed). Stopped the capture with a pattern that matches only the Python process (**P9** fix applied; the shell survived).
+- **S12.** Looked around the running system: kernel `6.12.57-ti-g14023e509923`, 4 cores, 1.9 GiB RAM, about 59 MB used at idle. Checked the clock (**→ P6**, cause found), network config (**→ P7**, cause found), kernel modules (**→ P10**), the sensor driver and SPI (**→ P11**) and root file system size (**→ P12**).
 
 ### Problems
 
@@ -39,18 +41,18 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: the kernel had not re-read the partition table; the data on the card was already correct.
   - Fix: `blockdev --rereadpt` on the card, then checked with `fdisk -l` and by mounting the boot partition read-only.
   - Status: resolved; harmless, but easy to mistake for a failed flash.
-- **P5. Cannot log in: root is locked.** Found in S8; fixed in S9, checked on the card in S10.
+- **P5. Cannot log in: root is locked.** Found in S8; fixed in S9, checked on the card in S10, confirmed on the board in S11.
   - Symptom: at the serial login prompt, `root` gives `Login incorrect` at once, without asking for a password.
   - Cause: since scarthgap, an image only allows a password-less root login when the image feature `empty-root-password` is set (the older `debug-tweaks` bundled it). `kas.yml` set no image features, so the root account was locked.
   - Fix: add `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml`. This is acceptable only because the board is a lab device reached over its serial console, and the image has no SSH server or other network login. No password is set or stored in the repo.
-  - Status: fixed in the build; to be confirmed by logging in on the board.
-- **P6. `hwclock` errors at boot, clock at 2018.** Found in S8.
+  - Status: resolved; confirmed by logging in on the board in S11.
+- **P6. `hwclock` errors at boot, clock at 2018.** Found in S8; cause found in S12.
   - Symptom: three `hwclock: can't open '/dev/misc/rtc'` lines, and the date shows `Fri Mar 9 12:34:56 UTC 2018`.
-  - Cause: not yet checked; likely no RTC device node in this image or kernel config, and the board has no network time without Ethernet. Probably harmless for now.
-  - Status: open, low priority (timestamps matter later for timing measurements, which will use the monotonic clock anyway).
+  - Cause: the AM62x's on-chip RTC driver (`CONFIG_RTC_DRV_TI_K3`) is built as a module, and the image contains no kernel modules (P10), so there is no `/dev/rtc0` and `/sys/class/rtc` is empty. Even with it, the clock would not keep time across power-off without a battery, and there is no network time without Ethernet.
+  - Status: open, low priority; goes away with P10. Timing measurements will use the monotonic clock, which doesn't depend on it.
 - **P7. No network at boot.** Found in S8.
   - Symptom: `udhcpc` gets no lease on `eth0`, then `ip: SIOCGIFFLAGS: No such device` for a second interface.
-  - Cause: no Ethernet cable connected (expected). The second message is the default network config naming an interface this board doesn't have under that name; not checked yet.
+  - Cause: no Ethernet cable connected (expected). Poky's default `/etc/network/interfaces` lists many interfaces (`wlan0`, `eth1`, `usb0` and others); under Linux this board has only `eth0` (U-Boot's `eth1` is a second switch port that Linux doesn't expose here), so bringing up `eth1` fails. Found in S12 with `ip link`.
   - Status: open, low priority; the board is reached over serial.
 - **P8. Harmless boot messages noted.** Found in S8.
   - U-Boot: `Failed to load 'uEnv.txt'`, `Cannot persist EFI variables without system partition`, a random MAC for the second Ethernet port; GRUB: `serial port 'com0' isn't found` (GRUB's own console only, the kernel console works).
@@ -60,7 +62,21 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: that shell's own command line contained the same name, so `pkill -f` matched it too.
   - Fix: stop background jobs by PID or job ID instead.
   - Status: resolved.
+- **P10. The image contains no kernel modules.** Found in S12.
+  - Symptom: `/lib/modules/6.12.57-ti-g14023e509923/` exists but holds no `.ko` files; `lsmod` is empty.
+  - Cause: `core-image-minimal` installs only the kernel image; modules are separate packages that nothing pulls in. TI's kernel config builds many needed drivers as modules, including the RTC (P6), the SPI controller for mikroBUS (`CONFIG_SPI_OMAP24XX=m`) and the IIO triggered buffer (`CONFIG_IIO_TRIGGERED_BUFFER=m`) the BMI160 driver uses.
+  - Fix (planned): install only the modules needed, not all of them (P12), via `IMAGE_INSTALL` of the specific `kernel-module-*` packages.
+  - Status: open; blocks the sensor work.
+- **P11. BMI160 driver not built.** Found in S12.
+  - Symptom: `/proc/config.gz` shows `# CONFIG_BMI160_SPI is not set` and `# CONFIG_BMI160_I2C is not set`. Also no SPI controller is registered (`/sys/class/spi_master/` empty) and no IIO devices.
+  - Cause: TI's defconfig doesn't enable this sensor. The empty SPI list is expected: the mikroBUS SPI controller isn't enabled in the board device tree (needs the overlay) and its driver is a module (P10).
+  - Fix (planned): a kernel config fragment enabling `CONFIG_BMI160_SPI` in a `linux-ti-staging` bbappend, plus the device-tree overlay.
+  - Status: open; blocks the sensor work.
+- **P12. Root file system is sized to fit, with little room.** Found in S12.
+  - Symptom: `/` is 107.5 MB with 38 MB free, on a 32 GB card.
+  - Cause: the image's ext4 partition is sized from its contents plus a small margin, and nothing grows it on first boot.
+  - Status: open; fine for now, but ONNX Runtime, kernel modules and recorded data will not fit. Fix later by setting a larger root file system size, or growing the partition.
 
 ### Next
 
-- Boot the reflashed card and log in on the serial console (confirms P5).
+- Add a custom layer with a `linux-ti-staging` bbappend: enable the BMI160 SPI driver (P11) and install the needed kernel modules (P10).

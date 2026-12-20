@@ -87,6 +87,13 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Built: kernel modules compile without warnings; image built (6833 tasks).
 - **S36.** Extended [`tools/baseline.sh`](tools/baseline.sh) with a mode argument: `trigger` (as in S33) or `fifo` with a watermark (default 64 frames, about 40 ms at 1600 Hz; the FIFO holds 146 accel frames, about 90 ms). In FIFO mode it measures the interrupt thread `irq/NNN-bmi160` and counts the driver's overflow warnings; since FIFO timestamps are estimates, their gaps (not their spread) are what count as lost samples.
 
+- **S37.** Flashed the S35 image (3.3 s); the card's U-Boot booted it, and the driver shows the new `buffer/hwfifo_*` files. Copying `baseline.sh` over serial needed a change: its tab indentation set off the board shell's tab completion and garbled the file, and the board has no `base64`, so it now goes over with tabs turned into spaces (checksum matched). Results, at rest unless noted:
+  - FIFO, 10 s: 16,000 of 16,000 samples right (Z ≈ 16,400, as in S31), 0 lost, 1617.7 Hz, 226 interrupts instead of 16,000, interrupt thread 8.5% of a core (52 µs per sample) instead of 25%.
+  - Trigger mode, 10 s, as a check that it still works as before: 16,000 of 16,000 right, 0 lost, 16,023 interrupts, 24.2% of a core. Same as S33.
+  - FIFO under the S33 SD-card read load, 5 runs of 60 s (96,000 samples each): 0 samples lost in any run and no overflow warnings from the driver (the S33 baseline lost samples in 2 of 5 runs, **P22**). About 1,350 interrupts per run, 9.0% of a core (55.6 µs per sample). The rest of the cost is the SPI burst itself: 448 bytes at 1 MHz take about 3.6 ms per interrupt.
+  - One of the 5 runs showed a timestamp jump of +39.5 ms, then −38.3 ms on the next batch (**→ P23**). It isn't data loss: the sample count and time span match the other runs exactly.
+- **S38.** Fixed **P23**: each flush now notes the time when it reads the FIFO length, when the frame count is exact (the newest frame arrived on average half a period earlier), and the grid follows those observations at 1/16 per batch. The interrupt's own time is no longer used. Rebuilt: no warnings.
+
 ### Problems
 
 - **P1. poky did not answer over `git://`.** Found in S3; fixed in S3.
@@ -193,6 +200,12 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: not found yet. With one interrupt per sample, a handler delayed by more than about one period means the BMI160's data register is overwritten before it is read. Something in the SD-card I/O path holds off the data-ready interrupt or its thread for up to about 460 µs at times.
   - Status: open. This is the failure the hardware FIFO should remove (it holds many samples, so a late handler loses nothing); to be measured again after the FIFO patch.
 
+- **P23. FIFO timestamps jumped by one watermark of frames.** Found in S37; fix built in S38.
+  - Symptom: in 1 of 5 FIFO runs under SD load, one batch of frames was stamped 39.5 ms late and the next batch went back by 38.3 ms; `baseline.sh` counted this as 186 lost samples, but the sample count and time span matched the clean runs. 39.5 ms is 64 frames, one watermark.
+  - Cause: the first version stamped frames from the interrupt's time, assuming the FIFO held frames `frame_idx` to `frame_idx + watermark − 1` at that moment. IIO also flushes the FIFO when a reader waits for data (`hwfifo_flush_to_buffer`); a flush between the interrupt and its thread advanced `frame_idx` by about a watermark, so the thread paired the interrupt's time with frames one watermark later, and the driver re-anchored the grid on the wrong time (and back on the next batch).
+  - Fix: anchor on the time the FIFO length is read, where the frame count is exact whoever flushes (S38).
+  - Status: fix built, to be checked on the board.
+
 ### Next
 
-- Flash the S35 image, check FIFO mode on the board (samples right, no gaps at rest), then rerun `tools/baseline.sh` in both modes and compare: lost samples under SD load (P22), interrupt rate, interrupt-thread CPU.
+- Flash the S38 image and rerun the FIFO runs under SD load to confirm P23 fixed and P22 gone; then record the comparison with the S33 baseline.

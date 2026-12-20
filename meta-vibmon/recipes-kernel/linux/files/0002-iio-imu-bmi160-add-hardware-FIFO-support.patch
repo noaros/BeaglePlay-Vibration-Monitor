@@ -1,4 +1,4 @@
-From c04f2c996a0be9cf5a7d18dcd2526292b29d6ad0 Mon Sep 17 00:00:00 2001
+From 51b62e1fad009a14882bcf7c40e70592a89232e1 Mon Sep 17 00:00:00 2001
 From: noaros <27961818+noaros@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 16:14:44 -0500
 Subject: [PATCH] iio: imu: bmi160: add hardware FIFO support
@@ -8,23 +8,24 @@ Use the BMI160's 1 KB FIFO when the buffer runs without a trigger
 FIFO watermark interrupt on the configured INT pin; the interrupt
 thread reads the whole FIFO in one burst and pushes the frames.
 
-Frame timestamps sit on a grid whose period is estimated from the
-first and latest watermark interrupts and whose phase follows the
-interrupts slowly, so per-interrupt latency barely moves them. Frames
-the chip drops on overflow (reported in skip frames) keep their place
-on the grid, so they appear as gaps.
+Frame timestamps sit on a grid. Each flush notes the time it reads the
+FIFO length, when the frame count is exact; the grid's period is
+estimated from the first and latest of these observations and its
+phase follows them slowly, so the jitter of one barely moves it.
+Frames the chip drops on overflow (reported in skip frames) keep their
+place on the grid, so they appear as gaps.
 
 With the data-ready trigger selected, the driver behaves as before.
 ---
- drivers/iio/imu/bmi160/bmi160.h      |  38 ++
- drivers/iio/imu/bmi160/bmi160_core.c | 536 ++++++++++++++++++++++++++-
- 2 files changed, 560 insertions(+), 14 deletions(-)
+ drivers/iio/imu/bmi160/bmi160.h      |  36 ++
+ drivers/iio/imu/bmi160/bmi160_core.c | 532 ++++++++++++++++++++++++++-
+ 2 files changed, 554 insertions(+), 14 deletions(-)
 
 diff --git a/drivers/iio/imu/bmi160/bmi160.h b/drivers/iio/imu/bmi160/bmi160.h
-index 32c2ea2..c46069e 100644
+index 32c2ea2..32bf25f 100644
 --- a/drivers/iio/imu/bmi160/bmi160.h
 +++ b/drivers/iio/imu/bmi160/bmi160.h
-@@ -3,13 +3,51 @@
+@@ -3,13 +3,49 @@
  #define BMI160_H_
  
  #include <linux/iio/iio.h>
@@ -53,8 +54,6 @@ index 32c2ea2..c46069e 100644
 +	unsigned int frame_size;
 +	/* Watermark in effect while the FIFO runs, in frames */
 +	unsigned int fifo_wm_frames;
-+	/* Time of the last interrupt, taken in the hard IRQ handler */
-+	s64 irq_timestamp;
 +	/*
 +	 * Frame timing: frames are numbered from the start of the FIFO run
 +	 * (frames lost to overflow included), and each frame's timestamp is
@@ -77,7 +76,7 @@ index 32c2ea2..c46069e 100644
  	 * Ensure natural alignment for timestamp if present.
  	 * Max length needed: 2 * 3 channels + 4 bytes padding + 8 byte ts.
 diff --git a/drivers/iio/imu/bmi160/bmi160_core.c b/drivers/iio/imu/bmi160/bmi160_core.c
-index 495e8a7..0a67481 100644
+index 495e8a7..073d361 100644
 --- a/drivers/iio/imu/bmi160/bmi160_core.c
 +++ b/drivers/iio/imu/bmi160/bmi160_core.c
 @@ -7,12 +7,14 @@
@@ -168,7 +167,7 @@ index 495e8a7..0a67481 100644
  
  static int bmi160_write_conf_reg(struct regmap *regmap, unsigned int reg,
  				 unsigned int mask, unsigned int bits,
-@@ -555,6 +587,437 @@ static int bmi160_write_conf_reg(struct regmap *regmap, unsigned int reg,
+@@ -555,6 +587,435 @@ static int bmi160_write_conf_reg(struct regmap *regmap, unsigned int reg,
  	return 0;
  }
  
@@ -203,13 +202,16 @@ index 495e8a7..0a67481 100644
 +}
 +
 +/*
-+ * Frame timestamps. The interrupt fires when the FIFO holds fifo_wm_frames
-+ * frames, so the interrupt time is (minus interrupt latency) the arrival time
-+ * of frame number frame_idx + fifo_wm_frames - 1. The sample period is
-+ * estimated from the first and the latest interrupt, which converges on the
-+ * sensor's own clock; the grid's phase follows the interrupts slowly, so the
-+ * latency of a single interrupt barely moves it. Frames lost to overflow
-+ * keep their numbers, so they show up as gaps.
++ * Frame timestamps. Each flush reads the FIFO length and notes the time:
++ * the newest frame in the FIFO, number frame_idx + frames - 1, arrived
++ * within one period before that, on average half a period before. These
++ * observations are exact in frame number whatever called the flush, so a
++ * flush from a read between an interrupt and its thread can't skew them.
++ * The sample period is estimated from the first and the latest
++ * observation, which converges on the sensor's own clock; the grid's phase
++ * follows the observations slowly, so the jitter of a single one barely
++ * moves it. Frames lost to overflow keep their numbers, so they show up as
++ * gaps.
 + */
 +static void bmi160_fifo_update_timing(struct bmi160_data *data, s64 ts,
 +				      u64 idx)
@@ -243,7 +245,7 @@ index 495e8a7..0a67481 100644
 +	if (abs(err) > 10 * data->nominal_period_ns)
 +		data->anchor_ts = ts;
 +	else
-+		data->anchor_ts = predicted + div64_s64(err, 8);
++		data->anchor_ts = predicted + div64_s64(err, 16);
 +	data->anchor_idx = idx;
 +}
 +
@@ -289,7 +291,7 @@ index 495e8a7..0a67481 100644
 + * Read everything in the FIFO in one burst and push the frames to the
 + * buffers. Called with data->mutex held. Returns the number of frames pushed.
 + */
-+static int bmi160_fifo_flush_locked(struct iio_dev *indio_dev, bool irq)
++static int bmi160_fifo_flush_locked(struct iio_dev *indio_dev)
 +{
 +	struct bmi160_data *data = iio_priv(indio_dev);
 +	struct device *dev = regmap_get_device(data->regmap);
@@ -300,20 +302,15 @@ index 495e8a7..0a67481 100644
 +	if (!data->fifo_mode)
 +		return 0;
 +
-+	if (irq)
-+		bmi160_fifo_update_timing(data, data->irq_timestamp,
-+					  data->frame_idx +
-+					  data->fifo_wm_frames - 1);
-+
 +	ret = bmi160_fifo_level(data, &len);
 +	if (ret)
 +		return ret;
 +	if (!len)
 +		return 0;
 +
-+	/* Flushed before the first interrupt: anchor on the time now */
-+	if (!irq && !data->anchor_valid && len >= data->frame_size)
-+		bmi160_fifo_update_timing(data, iio_get_time_ns(indio_dev),
++	if (len >= data->frame_size)
++		bmi160_fifo_update_timing(data, iio_get_time_ns(indio_dev) -
++					  data->period_ns / 2,
 +					  data->frame_idx +
 +					  len / data->frame_size - 1);
 +
@@ -490,7 +487,7 @@ index 495e8a7..0a67481 100644
 +			      BMI160_FWM_INT_EN, 0,
 +			      BMI160_NORMAL_WRITE_USLEEP);
 +	/* Hand over what is still in the FIFO */
-+	bmi160_fifo_flush_locked(indio_dev, false);
++	bmi160_fifo_flush_locked(indio_dev);
 +	WRITE_ONCE(data->fifo_mode, false);
 +	bmi160_write_wait(data, BMI160_REG_FIFO_CONFIG_1, 0);
 +	bmi160_write_wait(data, BMI160_REG_CMD, BMI160_CMD_FIFO_FLUSH);
@@ -551,7 +548,7 @@ index 495e8a7..0a67481 100644
 +	int ret;
 +
 +	mutex_lock(&data->mutex);
-+	ret = bmi160_fifo_flush_locked(indio_dev, false);
++	ret = bmi160_fifo_flush_locked(indio_dev);
 +	mutex_unlock(&data->mutex);
 +
 +	return ret;
@@ -606,7 +603,7 @@ index 495e8a7..0a67481 100644
  static int bmi160_config_pin(struct regmap *regmap, enum bmi160_int_pin pin,
  			     bool open_drain, u8 irq_mask,
  			     unsigned long write_usleep)
-@@ -690,6 +1153,7 @@ static int bmi160_config_device_irq(struct iio_dev *indio_dev, int irq_type,
+@@ -690,6 +1151,7 @@ static int bmi160_config_device_irq(struct iio_dev *indio_dev, int irq_type,
  static int bmi160_setup_irq(struct iio_dev *indio_dev, int irq,
  			    enum bmi160_int_pin pin)
  {
@@ -614,7 +611,7 @@ index 495e8a7..0a67481 100644
  	struct irq_data *desc;
  	u32 irq_type;
  	int ret;
-@@ -706,7 +1170,14 @@ static int bmi160_setup_irq(struct iio_dev *indio_dev, int irq,
+@@ -706,7 +1168,14 @@ static int bmi160_setup_irq(struct iio_dev *indio_dev, int irq,
  	if (ret)
  		return ret;
  
@@ -630,7 +627,7 @@ index 495e8a7..0a67481 100644
  }
  
  static int bmi160_check_chip_id(const u8 chip_id)
-@@ -788,6 +1259,33 @@ static const struct iio_trigger_ops bmi160_trigger_ops = {
+@@ -788,6 +1257,31 @@ static const struct iio_trigger_ops bmi160_trigger_ops = {
  	.set_trigger_state = &bmi160_data_rdy_trigger_set_state,
  };
  
@@ -638,8 +635,6 @@ index 495e8a7..0a67481 100644
 +{
 +	struct iio_dev *indio_dev = p;
 +	struct bmi160_data *data = iio_priv(indio_dev);
-+
-+	data->irq_timestamp = iio_get_time_ns(indio_dev);
 +
 +	if (READ_ONCE(data->fifo_mode))
 +		return IRQ_WAKE_THREAD;
@@ -655,7 +650,7 @@ index 495e8a7..0a67481 100644
 +	struct bmi160_data *data = iio_priv(indio_dev);
 +
 +	mutex_lock(&data->mutex);
-+	bmi160_fifo_flush_locked(indio_dev, true);
++	bmi160_fifo_flush_locked(indio_dev);
 +	mutex_unlock(&data->mutex);
 +
 +	return IRQ_HANDLED;
@@ -664,7 +659,7 @@ index 495e8a7..0a67481 100644
  int bmi160_probe_trigger(struct iio_dev *indio_dev, int irq, u32 irq_type)
  {
  	struct bmi160_data *data = iio_priv(indio_dev);
-@@ -800,9 +1298,13 @@ int bmi160_probe_trigger(struct iio_dev *indio_dev, int irq, u32 irq_type)
+@@ -800,9 +1294,13 @@ int bmi160_probe_trigger(struct iio_dev *indio_dev, int irq, u32 irq_type)
  	if (data->trig == NULL)
  		return -ENOMEM;
  
@@ -681,7 +676,7 @@ index 495e8a7..0a67481 100644
  	if (ret)
  		return ret;
  
-@@ -850,6 +1352,8 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
+@@ -850,6 +1348,8 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
  	data = iio_priv(indio_dev);
  	dev_set_drvdata(dev, indio_dev);
  	data->regmap = regmap;
@@ -690,7 +685,7 @@ index 495e8a7..0a67481 100644
  
  	data->supplies[0].supply = "vdd";
  	data->supplies[1].supply = "vddio";
-@@ -876,12 +1380,16 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
+@@ -876,12 +1376,16 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
  	indio_dev->channels = bmi160_channels;
  	indio_dev->num_channels = ARRAY_SIZE(bmi160_channels);
  	indio_dev->name = name;

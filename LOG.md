@@ -25,6 +25,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - a `linux-ti-staging_6.12.bbappend` that adds a config fragment `bmi160.cfg` (`CONFIG_BMI160=m`, `CONFIG_BMI160_SPI=m`) through TI's `KERNEL_CONFIG_FRAGMENTS` (for **P11**);
   - an image recipe `vibmon-image` (`core-image-minimal` plus only the kernel modules needed: BMI160 SPI, the McSPI controller, both RTCs) (for **P10**), now the build target.
 - **S15.** Built `vibmon-image`: 6817 tasks, 54 rerun (the kernel and image), no warnings or errors. Checked the result: the kernel `.config` has `CONFIG_BMI160=m` and `CONFIG_BMI160_SPI=m` (**P11**, driver part); the image manifest lists `bmi160-spi`, `spi-omap2-mcspi`, `rtc-bq32k` and `rtc-ti-k3`, plus their dependencies pulled in automatically (`bmi160-core`, `industrialio-triggered-buffer`, `kfifo-buf`) (**P10**). Output: `vibmon-image-beagleplay-ti.rootfs.wic.xz`. No sensor is wired yet, so the board test can only show the modules load and the SPI controller appears.
+- **S16.** Flashed `vibmon-image` to the card (3.6 s). Checked on the card: the seven module files are in `/lib/modules/` (**P10**); root file system still 108 MB with 39 MB free (**P12**).
 
 ### Problems
 

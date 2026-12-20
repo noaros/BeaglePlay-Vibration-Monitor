@@ -63,6 +63,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
   The chip-ID warning at probe (**P17**) stayed with every delay, so it has a different cause.
 - **S30.** Made the fix permanent: the overlay sets `spi-cs-inactive-delay-ns = <10000>` (10 µs, five times the measured minimum), with a comment giving the reason and the measurement; the kernel patch is regenerated. Cost: about 30 µs per sample at three reads per sample, of the 625 µs between samples at 1600 Hz. Rebuilding with it.
+- **S31.** Built the S30 image: 6833 tasks, 49 rerun, no warnings or errors; the built overlay has `spi-cs-inactive-delay-ns` = 10000. Flashed (3.5 s) and checked the card: the plain three-line `uEnv.txt` again (replacing the S29 test edits), and only `k3-am625-beagleplay.dtb` and `k3-am625-beagleplay-bmi160.dtbo` in `/boot/dtb/ti/` (**P20** confirmed). Booted with the card's U-Boot: the property is in `/proc/device-tree` from the overlay itself, and `tools/stream.sh` gives 3,200 of 3,200 samples right at 1600 Hz and 200 of 200 at 100 Hz (**P19** confirmed fixed).
 
 ### Problems
 
@@ -149,17 +150,17 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: the boot ROM only starts from the SD card if USR is held when power comes on; the first boot had no button, the next two had the wrong button pressed.
   - Fix: hold USR (not RST or PWR) while plugging in power, or hold USR and press RST.
   - Status: resolved. The U-Boot version line is the quick check for which boot loader ran.
-- **P19. Streamed samples are wrong after the first channel.** Found in S25; cause found in S28 and S29; fixed in S30.
+- **P19. Streamed samples are wrong after the first channel.** Found in S25; cause found in S28 and S29; fixed in S30; confirmed in S31.
   - Symptom: in the IIO buffer, only the first enabled channel of each sample is right. With X, Y, Z enabled, X is right, the Y slot holds Z's value (0x40xx, about 16,500) and the Z slot holds a nearly constant 0x50xx; only 1 of 3,200 samples looked like a sensor at rest, and Z averaged about 20,000. Streaming Y alone gives the right Y. The same at 100 Hz, so it is not the rate. Single sysfs reads of every channel stay right.
   - Clue: the wrong values are whole registers further on. The Y read returns registers 0x16/0x17 (Z) instead of 0x14/0x15, and the Z read returns 0x1A/0x1B (sensor time byte 2 and STATUS) instead of 0x16/0x17: offsets of 2 and 4 bytes, the data bytes already read in that sample. The driver's addresses are right (scan indexes 7, 8, 9 from base 0x04, two bytes each).
   - Cause: chip-select timing. The driver reads each channel as a separate SPI message, back to back from the interrupt thread. Between messages McSPI releases chip select only briefly, and the BMI160 misses it, so it treats the next read as the rest of the previous burst. Single sysfs reads are milliseconds apart, and one read per sample is 625 µs apart, so they are fine. Shown in S29: adding 2 µs or more of chip-select-high time between transfers fixes it; 1 µs does not. Ruled out along the way: the sample rate (S25), wrong addresses or scan mask in the driver (S25), the wiring (single reads right on every channel). INT1 crosstalk was a suspect, but the fix leaves INT1 untouched.
   - Fix: `spi-cs-inactive-delay-ns = <10000>` in the overlay (S30). The property is in the device tree, not the driver, because it is a timing need of this device on this bus.
-  - Status: fixed with a U-Boot device-tree edit in S29; the overlay with the fix is being built (S30), to be confirmed on the board.
-- **P20. `KERNEL_DEVICETREE` in the bbappend was ignored.** Found in S22; fix built in S26.
+  - Status: resolved; confirmed with the built overlay in S31.
+- **P20. `KERNEL_DEVICETREE` in the bbappend was ignored.** Found in S22; fix built in S26; confirmed in S31.
   - Symptom: after S22, `/boot/dtb/ti/` still had every BeaglePlay and SK board DTB and overlay, not only the two set in the bbappend.
   - Cause: meta-ti adds its `ti-devicetree-prefix` class through `KERNEL_CLASSES`, which is inherited after bbappends are parsed, so the class's own `KERNEL_DEVICETREE` (every `.dts`/`.dtso` in the kernel source matching `KERNEL_DEVICETREE_PREFIX`) replaced the bbappend's.
   - Fix: also set `KERNEL_DEVICETREE_PREFIX = ""` in the bbappend, so the class is not inherited and the bbappend's list stands.
-  - Status: fix built in S26; not yet on the board.
+  - Status: resolved; confirmed on the board in S31.
 - **P21. Kernel version now ends in `-dirty`.** Found in S22.
   - Symptom: `6.12.57-ti-g14023e509923-dirty` (kernel files in `/boot`, module directory).
   - Cause: the overlay patch is applied to the kernel's git tree without a commit, and the kernel's version script marks a tree with uncommitted changes as dirty.
@@ -167,5 +168,4 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Flash the S30 image and confirm on the board: streaming right with the overlay's own delay (P19), and only two DTBs in `/boot/dtb/ti/` (P20).
 - Measure dropped samples and timing jitter at 1600 Hz with one interrupt per sample (the baseline for the FIFO work).

@@ -38,6 +38,9 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - GND → GND (black).
   - Not connected: breakout VIN (input to its own regulator for 5 V systems; the board already supplies 3.3 V, and feeding 3.3 V through the regulator would leave the chip less), INT2, and the header's +5V, SCL, SDA, AN, RST, PWM, RX and TX.
   - SPI rather than I²C: faster transfers (up to 10 MHz on SPI against 400 kHz on I²C), so shorter reads and less timing jitter at 1600 Hz and a quick burst read of the 1 KB FIFO later; the SPI driver, controller module and pins were already in place (S13 to S17). The BMI160 starts in I²C mode and switches to SPI on a rising edge of CS; the Linux driver does this with a dummy read at probe.
+  - Photo of the finished wiring: [`docs/images/bmi160-wiring.jpg`](docs/images/bmi160-wiring.jpg). The breakout sits on a mini breadboard beside the board, with the serial console cable still attached. The photo also shows the board's RTC battery holder (CR1220) is empty (**P13**).
+
+  ![BMI160 breakout wired to the BeaglePlay mikroBUS header](docs/images/bmi160-wiring.jpg)
 
 ### Problems
 
@@ -94,9 +97,9 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Symptom: `/` is 107.5 MB with 38 MB free, on a 32 GB card.
   - Cause: the image's ext4 partition is sized from its contents plus a small margin, and nothing grows it on first boot.
   - Status: open; fine for now, but ONNX Runtime, kernel modules and recorded data will not fit. Fix later by setting a larger root file system size, or growing the partition.
-- **P13. Board RTC has lost its time.** Found in S17.
+- **P13. Board RTC has lost its time.** Found in S17; cause confirmed in S19.
   - Symptom: `bq32k 0-0068: Oscillator Failure. Check RTC battery.` at boot, then `hwclock: RTC_RD_TIME: Invalid argument`; the date stays at 2018.
-  - Cause: the BQ32000 has no backup power fitted (or it ran down), so its oscillator stopped and its time is invalid until set.
+  - Cause: the BQ32000 has no backup power: the board's CR1220 holder is empty (seen in the S19 photo), so its oscillator stopped and its time is invalid until set. Fitting a CR1220 cell would keep it running.
   - Status: open, low priority. Nothing in this project needs wall-clock time on the board; timing uses the monotonic clock.
 - **P14. No pin table in the BeaglePlay docs.** Found in S18; worked around in S18.
   - Symptom: the expansion, design and mikroBUS tutorial pages describe the header but give no mapping from header pins to SoC signals; the expansion page's mikroBUS section has a "TODO".

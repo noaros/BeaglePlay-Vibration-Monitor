@@ -15,6 +15,7 @@ A record of the steps taken on this project, newest at the bottom, with problems
 7. Flashed the image to a 32 GB microSD card with `bmaptool copy` (91 MiB written, 3.5 s). The card now has a 128 MiB FAT boot partition (`tiboot3.bin`, `tispl.bin`, `u-boot.img`, kernel `Image`) and a 117 MiB ext4 root partition.
 
 8. Booted the board from the card (USR button held at power-on) with the serial console captured. Boot chain worked end to end: R5 SPL, A53 SPL, U-Boot 2025.01, GRUB 2.12 (via U-Boot's EFI boot), then TI's kernel 6.12.57 (`Machine model: BeagleBoard.org BeaglePlay`, AM62X SR1.0 GP, 2 GiB DRAM). Root file system mounted from the card at about 2.6 s, SysV init reached runlevel 5 and the login prompt appeared on the serial console.
+9. Added `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml` (see problem 5) and rebuilt: 6817 tasks, 15 rerun, no warnings or errors.
 
 ### Problems
 
@@ -40,7 +41,7 @@ A record of the steps taken on this project, newest at the bottom, with problems
    - Symptom: at the serial login prompt, `root` gives `Login incorrect` at once, without asking for a password.
    - Cause: since scarthgap, an image only allows a password-less root login when the image feature `empty-root-password` is set (the older `debug-tweaks` bundled it). `kas.yml` sets no image features, so the root account is locked.
    - Fix: add `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml`. This is acceptable only because the board is a lab device reached over its serial console, and the image has no SSH server or other network login. No password is set or stored in the repo.
-   - Status: in progress.
+   - Status: fixed in the build; to be confirmed on the board after reflashing.
 6. **`hwclock` errors at boot, clock at 2018.**
    - Symptom: three `hwclock: can't open '/dev/misc/rtc'` lines, and the date shows `Fri Mar 9 12:34:56 UTC 2018`.
    - Cause: not yet checked; likely no RTC device node in this image or kernel config, and the board has no network time without Ethernet. Probably harmless for now.
@@ -54,4 +55,4 @@ A record of the steps taken on this project, newest at the bottom, with problems
 
 ### Next
 
-- Allow root login on the serial console, rebuild, reflash, and log in.
+- Reflash the card with the new image, boot, and log in on the serial console.

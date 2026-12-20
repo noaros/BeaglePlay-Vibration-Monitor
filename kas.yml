@@ -33,3 +33,6 @@ repos:
 local_conf_header:
   base: |
     INHERIT += "rm_work"
+  dev-login: |
+    # Lab board, reached only over its serial console (no SSH server in the image).
+    EXTRA_IMAGE_FEATURES += "empty-root-password allow-root-login"

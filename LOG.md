@@ -16,6 +16,7 @@ A record of the steps taken on this project, newest at the bottom, with problems
 
 8. Booted the board from the card (USR button held at power-on) with the serial console captured. Boot chain worked end to end: R5 SPL, A53 SPL, U-Boot 2025.01, GRUB 2.12 (via U-Boot's EFI boot), then TI's kernel 6.12.57 (`Machine model: BeagleBoard.org BeaglePlay`, AM62X SR1.0 GP, 2 GiB DRAM). Root file system mounted from the card at about 2.6 s, SysV init reached runlevel 5 and the login prompt appeared on the serial console.
 9. Added `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml` (see problem 5) and rebuilt: 6817 tasks, 15 rerun, no warnings or errors.
+10. Reflashed the card with the rebuilt image (3.5 s with `bmaptool`). Checked on the card before booting: root's password field in `/etc/passwd` is now empty (the image has no `/etc/shadow`), where before the account was locked.
 
 ### Problems
 
@@ -55,4 +56,4 @@ A record of the steps taken on this project, newest at the bottom, with problems
 
 ### Next
 
-- Reflash the card with the new image, boot, and log in on the serial console.
+- Boot the reflashed card and log in on the serial console.

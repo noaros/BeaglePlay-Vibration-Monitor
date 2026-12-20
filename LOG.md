@@ -94,6 +94,20 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - One of the 5 runs showed a timestamp jump of +39.5 ms, then −38.3 ms on the next batch (**→ P23**). It isn't data loss: the sample count and time span match the other runs exactly.
 - **S38.** Fixed **P23**: each flush now notes the time when it reads the FIFO length, when the frame count is exact (the newest frame arrived on average half a period earlier), and the grid follows those observations at 1/16 per batch. The interrupt's own time is no longer used. Rebuilt: no warnings.
 
+- **S39.** Flashed the S38 image (driver on the card checked byte for byte against the build) and repeated the FIFO runs, 60 s (96,000 samples) each, watermark 64 frames. Compared with the S33 baseline:
+
+  | | Trigger, one interrupt per sample (S33) | FIFO (S39) |
+  |---|---|---|
+  | Lost samples, idle | 0 | 0 (1 run) |
+  | Lost samples, SD card read flat out | 17–36 in 2 of 5 runs | 0 in 5 of 5 runs, no overflow warnings |
+  | Interrupts per minute | about 97,000 | about 1,350 |
+  | Interrupt thread CPU | 25–26% of a core | 8.9–9.0% |
+  | System busy, idle run | – | 2.8% |
+  | Samples right at rest | 3,200 of 3,200 (S31) | 96,000 of 96,000 |
+
+  - The timestamp jump of **P23** didn't come back: intervals stay within 602–655 µs in every run, SD load included. The steps of up to about 35 µs where one batch meets the next are the grid's phase corrections from the length-read time; within a batch the spacing is the estimated period, 618.13 µs, matching the sensor's measured rate (S33).
+  - What's left of the CPU cost is mostly the SPI burst: about 450 bytes at 1 MHz per interrupt. A faster SPI clock (the BMI160 allows 10 MHz) would cut it further, if the jumper wiring allows it.
+
 ### Problems
 
 - **P1. poky did not answer over `git://`.** Found in S3; fixed in S3.
@@ -198,14 +212,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **P22. Samples lost under SD-card read load.** Found in S33.
   - Symptom: in 2 of 5 runs of 60 s with the SD card being read flat out, samples went missing (about 17–27 and 36 per run, roughly 0.03%) and intervals ranged from about 196 to 1,083 µs instead of 618 µs; the other 3 runs lost none. Idle and CPU-loaded runs never lost samples.
   - Cause: not found yet. With one interrupt per sample, a handler delayed by more than about one period means the BMI160's data register is overwritten before it is read. Something in the SD-card I/O path holds off the data-ready interrupt or its thread for up to about 460 µs at times.
-  - Status: open. This is the failure the hardware FIFO should remove (it holds many samples, so a late handler loses nothing); to be measured again after the FIFO patch.
+  - Fix: the hardware FIFO (S35): the chip holds about 90 ms of samples, so a late handler loses nothing. The data-ready trigger mode still behaves this way, by design.
+  - Status: resolved for FIFO mode; 0 lost in 5 of 5 runs under the same load (S39).
 
 - **P23. FIFO timestamps jumped by one watermark of frames.** Found in S37; fix built in S38.
   - Symptom: in 1 of 5 FIFO runs under SD load, one batch of frames was stamped 39.5 ms late and the next batch went back by 38.3 ms; `baseline.sh` counted this as 186 lost samples, but the sample count and time span matched the clean runs. 39.5 ms is 64 frames, one watermark.
   - Cause: the first version stamped frames from the interrupt's time, assuming the FIFO held frames `frame_idx` to `frame_idx + watermark − 1` at that moment. IIO also flushes the FIFO when a reader waits for data (`hwfifo_flush_to_buffer`); a flush between the interrupt and its thread advanced `frame_idx` by about a watermark, so the thread paired the interrupt's time with frames one watermark later, and the driver re-anchored the grid on the wrong time (and back on the next batch).
   - Fix: anchor on the time the FIFO length is read, where the frame count is exact whoever flushes (S38).
-  - Status: fix built, to be checked on the board.
+  - Status: resolved; confirmed on the board in S39.
 
 ### Next
 
-- Flash the S38 image and rerun the FIFO runs under SD load to confirm P23 fixed and P22 gone; then record the comparison with the S33 baseline.
+- Set up the fan as the vibration source and record vibration data in FIFO mode (accel at 1600 Hz).
+- Later: try a faster SPI clock to cut the FIFO's CPU cost (S39); open low-priority items P17, P21.

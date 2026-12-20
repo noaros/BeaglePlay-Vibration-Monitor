@@ -26,6 +26,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - an image recipe `vibmon-image` (`core-image-minimal` plus only the kernel modules needed: BMI160 SPI, the McSPI controller, both RTCs) (for **P10**), now the build target.
 - **S15.** Built `vibmon-image`: 6817 tasks, 54 rerun (the kernel and image), no warnings or errors. Checked the result: the kernel `.config` has `CONFIG_BMI160=m` and `CONFIG_BMI160_SPI=m` (**P11**, driver part); the image manifest lists `bmi160-spi`, `spi-omap2-mcspi`, `rtc-bq32k` and `rtc-ti-k3`, plus their dependencies pulled in automatically (`bmi160-core`, `industrialio-triggered-buffer`, `kfifo-buf`) (**P10**). Output: `vibmon-image-beagleplay-ti.rootfs.wic.xz`. No sensor is wired yet, so the board test can only show the modules load and the SPI controller appears.
 - **S16.** Flashed `vibmon-image` to the card (3.6 s). Checked on the card: the seven module files are in `/lib/modules/` (**P10**); root file system still 108 MB with 39 MB free (**P12**).
+- **S17.** Booted `vibmon-image` (no sensor connected). Modules loaded automatically from the device tree: `spi_omap2_mcspi`, `rtc_bq32k`, `rtc_ti_k3`. The mikroBUS SPI controller is registered as `spi0` (`20120000.spi`, McSPI2) with no devices on it; the BMI160 modules stay unloaded, as expected with nothing in the device tree describing the sensor (**P10** resolved; **P11** waits on the overlay). Both RTCs registered (`rtc0` the BQ32000, `rtc1` the SoC's) (**→ P13**, replaces **P6**).
 
 ### Problems
 
@@ -52,10 +53,10 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: since scarthgap, an image only allows a password-less root login when the image feature `empty-root-password` is set (the older `debug-tweaks` bundled it). `kas.yml` set no image features, so the root account was locked.
   - Fix: add `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml`. This is acceptable only because the board is a lab device reached over its serial console, and the image has no SSH server or other network login. No password is set or stored in the repo.
   - Status: resolved; confirmed by logging in on the board in S11.
-- **P6. `hwclock` errors at boot, clock at 2018.** Found in S8; cause found in S12.
+- **P6. `hwclock` errors at boot, clock at 2018.** Found in S8; cause found in S12; resolved in S17.
   - Symptom: three `hwclock: can't open '/dev/misc/rtc'` lines, and the date shows `Fri Mar 9 12:34:56 UTC 2018`.
   - Cause: the AM62x's on-chip RTC driver (`CONFIG_RTC_DRV_TI_K3`) is built as a module, and the image contains no kernel modules (P10), so there is no `/dev/rtc0` and `/sys/class/rtc` is empty. Even with it, the clock would not keep time across power-off without a battery, and there is no network time without Ethernet.
-  - Status: open, low priority; goes away with P10. Timing measurements will use the monotonic clock, which doesn't depend on it.
+  - Status: resolved in S17 (both RTC drivers load); what remains is P13.
 - **P7. No network at boot.** Found in S8.
   - Symptom: `udhcpc` gets no lease on `eth0`, then `ip: SIOCGIFFLAGS: No such device` for a second interface.
   - Cause: no Ethernet cable connected (expected). Poky's default `/etc/network/interfaces` lists many interfaces (`wlan0`, `eth1`, `usb0` and others); under Linux this board has only `eth0` (U-Boot's `eth1` is a second switch port that Linux doesn't expose here), so bringing up `eth1` fails. Found in S12 with `ip link`.
@@ -68,12 +69,12 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: that shell's own command line contained the same name, so `pkill -f` matched it too.
   - Fix: stop background jobs by PID or job ID instead.
   - Status: resolved.
-- **P10. The image contains no kernel modules.** Found in S12.
+- **P10. The image contains no kernel modules.** Found in S12; fixed in S14; confirmed in S17.
   - Symptom: `/lib/modules/6.12.57-ti-g14023e509923/` exists but holds no `.ko` files; `lsmod` is empty.
   - Cause: `core-image-minimal` installs only the kernel image; modules are separate packages that nothing pulls in. TI's kernel config builds many needed drivers as modules, including the RTC (P6), the SPI controller for mikroBUS (`CONFIG_SPI_OMAP24XX=m`) and the IIO triggered buffer (`CONFIG_IIO_TRIGGERED_BUFFER=m`) the BMI160 driver uses.
   - Fix (planned): install only the modules needed, not all of them (P12), via `IMAGE_INSTALL` of the specific `kernel-module-*` packages.
-  - Status: open; blocks the sensor work.
-- **P11. BMI160 driver not built.** Found in S12.
+  - Status: resolved in S17 (fixed in S14, built in S15).
+- **P11. BMI160 driver not built.** Found in S12; driver built in S14 and S15; device-tree part still open.
   - Symptom: `/proc/config.gz` shows `# CONFIG_BMI160_SPI is not set` and `# CONFIG_BMI160_I2C is not set`. Also no SPI controller is registered (`/sys/class/spi_master/` empty) and no IIO devices.
   - Cause: TI's defconfig doesn't enable this sensor. The empty SPI list is expected: the mikroBUS SPI controller isn't enabled in the board device tree (needs the overlay) and its driver is a module (P10).
   - Fix (planned): a kernel config fragment enabling `CONFIG_BMI160_SPI` in a `linux-ti-staging` bbappend, plus the device-tree overlay.
@@ -82,7 +83,11 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Symptom: `/` is 107.5 MB with 38 MB free, on a 32 GB card.
   - Cause: the image's ext4 partition is sized from its contents plus a small margin, and nothing grows it on first boot.
   - Status: open; fine for now, but ONNX Runtime, kernel modules and recorded data will not fit. Fix later by setting a larger root file system size, or growing the partition.
+- **P13. Board RTC has lost its time.** Found in S17.
+  - Symptom: `bq32k 0-0068: Oscillator Failure. Check RTC battery.` at boot, then `hwclock: RTC_RD_TIME: Invalid argument`; the date stays at 2018.
+  - Cause: the BQ32000 has no backup power fitted (or it ran down), so its oscillator stopped and its time is invalid until set.
+  - Status: open, low priority. Nothing in this project needs wall-clock time on the board; timing uses the monotonic clock.
 
 ### Next
 
-- Flash `vibmon-image`, boot, and check the modules load, the SPI controller appears and the RTC works (P6, P10). Then wire the BMI160 to mikroBUS and write the device-tree overlay (P11).
+- Wire the BMI160 to the mikroBUS header and write the device-tree overlay (P11).

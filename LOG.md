@@ -12,6 +12,7 @@ A record of the steps taken on this project, newest at the bottom, with problems
 4. Enabled `rm_work` to keep the build folder small, and added a `.gitignore` for the build folder and layer checkouts.
 5. Built in the kas 4.8 container (Debian 12 based; the host's own distro is not a tested scarthgap host), with 8 BitBake threads and `-j 8` (host has 14 GB RAM and no swap). 6817 tasks, all succeeded, no warnings or errors; 6329 came from the sstate cache, so it took 7.5 minutes. Build folder: 9.8 GB.
 6. Output: `core-image-minimal-beagleplay-ti.rootfs.wic.xz` and its `.wic.bmap`, in `build/deploy-ti/images/beagleplay-ti/`.
+7. Flashed the image to a 32 GB microSD card with `bmaptool copy` (91 MiB written, 3.5 s). The card now has a 128 MiB FAT boot partition (`tiboot3.bin`, `tispl.bin`, `u-boot.img`, kernel `Image`) and a 117 MiB ext4 root partition.
 
 ### Problems
 
@@ -28,7 +29,12 @@ A record of the steps taken on this project, newest at the bottom, with problems
    - Symptom: no `build/tmp/deploy/images/` folder after a successful build.
    - Cause: meta-ti builds the R5 boot loader as a second multiconfig (`tmp-k3r5`) and puts the shared output in `build/deploy-ti/images/beagleplay-ti/`.
    - Status: not a fault; the flash step uses that path.
+4. **Host still showed the card's old partitions after flashing.**
+   - Symptom: right after `bmaptool` finished, `lsblk` still listed the card's previous layout (boot, swap, rootfs).
+   - Cause: the kernel had not re-read the partition table; the data on the card was already correct.
+   - Fix: `blockdev --rereadpt` on the card, then checked with `fdisk -l` and by mounting the boot partition read-only.
+   - Status: resolved; harmless, but easy to mistake for a failed flash.
 
 ### Next
 
-- Flash the image to a microSD card and boot it on the board over the serial console.
+- Boot the board from the card and watch the serial console.

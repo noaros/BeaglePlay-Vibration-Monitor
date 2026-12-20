@@ -224,4 +224,5 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 ### Next
 
 - Set up the fan as the vibration source and record vibration data in FIFO mode (accel at 1600 Hz).
-- Later: try a faster SPI clock to cut the FIFO's CPU cost (S39); open low-priority items P17, P21.
+- Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
+- Open low-priority items: P17, P21.

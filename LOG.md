@@ -24,6 +24,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S14.** Added this repo's own layer, `meta-vibmon`, to `kas.yml`, with:
   - a `linux-ti-staging_6.12.bbappend` that adds a config fragment `bmi160.cfg` (`CONFIG_BMI160=m`, `CONFIG_BMI160_SPI=m`) through TI's `KERNEL_CONFIG_FRAGMENTS` (for **P11**);
   - an image recipe `vibmon-image` (`core-image-minimal` plus only the kernel modules needed: BMI160 SPI, the McSPI controller, both RTCs) (for **P10**), now the build target.
+- **S15.** Built `vibmon-image`: 6817 tasks, 54 rerun (the kernel and image), no warnings or errors. Checked the result: the kernel `.config` has `CONFIG_BMI160=m` and `CONFIG_BMI160_SPI=m` (**P11**, driver part); the image manifest lists `bmi160-spi`, `spi-omap2-mcspi`, `rtc-bq32k` and `rtc-ti-k3`, plus their dependencies pulled in automatically (`bmi160-core`, `industrialio-triggered-buffer`, `kfifo-buf`) (**P10**). Output: `vibmon-image-beagleplay-ti.rootfs.wic.xz`. No sensor is wired yet, so the board test can only show the modules load and the SPI controller appears.
 
 ### Problems
 
@@ -83,4 +84,4 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Add a custom layer with a `linux-ti-staging` bbappend: enable the BMI160 SPI driver (P11) and install the needed kernel modules (P10).
+- Flash `vibmon-image`, boot, and check the modules load, the SPI controller appears and the RTC works (P6, P10). Then wire the BMI160 to mikroBUS and write the device-tree overlay (P11).

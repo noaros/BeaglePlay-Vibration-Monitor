@@ -27,6 +27,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S15.** Built `vibmon-image`: 6817 tasks, 54 rerun (the kernel and image), no warnings or errors. Checked the result: the kernel `.config` has `CONFIG_BMI160=m` and `CONFIG_BMI160_SPI=m` (**P11**, driver part); the image manifest lists `bmi160-spi`, `spi-omap2-mcspi`, `rtc-bq32k` and `rtc-ti-k3`, plus their dependencies pulled in automatically (`bmi160-core`, `industrialio-triggered-buffer`, `kfifo-buf`) (**P10**). Output: `vibmon-image-beagleplay-ti.rootfs.wic.xz`. No sensor is wired yet, so the board test can only show the modules load and the SPI controller appears.
 - **S16.** Flashed `vibmon-image` to the card (3.6 s). Checked on the card: the seven module files are in `/lib/modules/` (**P10**); root file system still 108 MB with 39 MB free (**P12**).
 - **S17.** Booted `vibmon-image` (no sensor connected). Modules loaded automatically from the device tree: `spi_omap2_mcspi`, `rtc_bq32k`, `rtc_ti_k3`. The mikroBUS SPI controller is registered as `spi0` (`20120000.spi`, McSPI2) with no devices on it; the BMI160 modules stay unloaded, as expected with nothing in the device tree describing the sensor (**P10** resolved; **P11** waits on the overlay). Both RTCs registered (`rtc0` the BQ32000, `rtc1` the SoC's) (**→ P13**, replaces **P6**).
+- **S18.** Worked out the mikroBUS header (J21) pin mapping for the wiring and the overlay (**→ P14**). From the BeaglePlay schematic page for J21 (rendered from the SVG on docs.beagleboard.org): CS = `SPI2_CS0`, SCK = `SPI2_CLK`, MISO = `SPI2_D0`, MOSI = `SPI2_D1`, INT = `GPIO1_9`, RST = `GPIO1_12`, AN = `GPIO1_10`, PWM = `GPIO1_11`. The header's +3.3V pin is fed from `VDD_3V3` through a Schottky diode (D21), so it sits a little below 3.3 V; fine for the BMI160 (1.71 to 3.6 V). Each signal has an ESD diode to ground. D0 as input and D1 as output is the McSPI default, so the overlay needs no pin-direction override. This matches the pin groups in the kernel device tree (S13): SPI2 pins in `mikrobus_spi_pins_default`, `GPIO1_9` muxed as GPIO in `mikrobus_gpio_pins_default`.
 
 ### Problems
 
@@ -87,7 +88,12 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Symptom: `bq32k 0-0068: Oscillator Failure. Check RTC battery.` at boot, then `hwclock: RTC_RD_TIME: Invalid argument`; the date stays at 2018.
   - Cause: the BQ32000 has no backup power fitted (or it ran down), so its oscillator stopped and its time is invalid until set.
   - Status: open, low priority. Nothing in this project needs wall-clock time on the board; timing uses the monotonic clock.
+- **P14. No pin table in the BeaglePlay docs.** Found in S18; worked around in S18.
+  - Symptom: the expansion, design and mikroBUS tutorial pages describe the header but give no mapping from header pins to SoC signals; the expansion page's mikroBUS section has a "TODO".
+  - Cause: the mapping only appears in the schematic, which the docs show as an image. Its labels are drawn as shapes, so the SVG can't be searched as text.
+  - Fix: rendered the schematic SVG to an image and read the nets off it, then checked them against the pin groups in the kernel device tree.
+  - Status: resolved.
 
 ### Next
 
-- Wire the BMI160 to the mikroBUS header and write the device-tree overlay (P11).
+- Wire the BMI160 to the mikroBUS header (board powered off), then write the device-tree overlay (P11).

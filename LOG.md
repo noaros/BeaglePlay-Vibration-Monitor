@@ -116,6 +116,12 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - The fan runs from its own USB charger, not from the board.
   - Points from the photo, to settle before the first recording: the breadboard covers much of the fan's motor-side face, and the fan lies flat on the table, so airflow on both faces may be partly blocked already in the "normal" state, which would muddy the blocked-intake fault; and the jumper wires still hang loose between fan and board.
 
+- **S42.** Wrote the recording tools (not yet run on the board):
+  - [`tools/record.sh`](tools/record.sh) (on the board): records accel X, Y, Z at 1600 Hz in FIFO mode into `~/rec/<label>.bin` (6 bytes per sample, no timestamps: in FIFO mode samples come at the sensor's fixed rate, about 1617.8 Hz, with no gaps unless the driver logs an overflow) and `~/rec/<label>.txt` (scale, watermark, overflow count).
+  - [`tools/serial_fetch.py`](tools/serial_fetch.py) (on the PC): copies a recording off the board over the serial console, since there is no network in this location. The board prints it with `od -v -x` between markers; the script rebuilds the bytes and checks the board's md5sum. About 2.5 minutes per minute of recording, which is fine.
+  - [`tools/serial_put.py`](tools/serial_put.py) (on the PC): sends a script to the board as a heredoc, with tabs turned into spaces (S37).
+  - Decided to record with the mount as in S41 (fan lying flat, breadboard on its face, wires loose) rather than adjust it first; the recordings will show whether the mount needs changing.
+
 ### Problems
 
 - **P1. poky did not answer over `git://`.** Found in S3; fixed in S3.
@@ -231,6 +237,6 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Set up the fan as the vibration source and record vibration data in FIFO mode (accel at 1600 Hz).
+- Boot the board (USR held), copy `tools/record.sh` with `tools/serial_put.py`, test a short recording and `tools/serial_fetch.py` end to end; then record fan off and fan on, and find the fan's rotation frequency and blade-pass (11 blades) in the spectrum.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

@@ -31,3 +31,18 @@ The project restarts from an empty repo (README with the goal only). Nothing is 
 
 **Next**
 - Build `core-image-minimal` in the kas container (iteration 2).
+
+---
+
+## 2026-12-20: Iteration 2 (build `core-image-minimal`)
+
+**Done**
+- Built with kas 4.8 in its container (Debian 12 based; the build host's own distro is not a tested scarthgap host). 8 BitBake threads and `-j 8` because the host has 14 GB RAM and no swap.
+- Result: 6817 tasks, all succeeded, no warnings or errors. 6329 came from the shared-state cache, so the build took 7.5 minutes.
+- Output: `core-image-minimal-beagleplay-ti.rootfs.wic.xz` and its `.wic.bmap`, on TI's 6.12 kernel. `build/` is 9.8 GB with `rm_work`.
+
+**Problems**
+1. *Images are not in the usual folder.* They are not under `build/tmp/deploy/images/` as in plain poky. meta-ti builds the R5 boot loader as a second multiconfig (`tmp-k3r5`) and puts the shared output in `build/deploy-ti/images/beagleplay-ti/`. Status: not a fault; noted so the flash step uses the right path.
+
+**Next**
+- Flash the image to a microSD card and boot it on the board over the serial console (iteration 3).

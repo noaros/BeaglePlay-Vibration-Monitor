@@ -4,9 +4,14 @@ header:
 
 machine: beagleplay-ti
 distro: poky
-target: core-image-minimal
+target: vibmon-image
 
 repos:
+  # This repo itself.
+  meta-vibmon:
+    layers:
+      meta-vibmon:
+
   poky:
     url: https://git.yoctoproject.org/poky
     branch: scarthgap

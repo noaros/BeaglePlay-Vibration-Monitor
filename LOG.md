@@ -20,6 +20,10 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S10.** Reflashed the card with the rebuilt image (3.5 s with `bmaptool`). Checked on the card before booting: root's password field in `/etc/passwd` is now empty (the image has no `/etc/shadow`), where before the account was locked (**P5**).
 - **S11.** Booted the reflashed card and logged in as root on the serial console (**fixes P5**, confirmed). Stopped the capture with a pattern that matches only the Python process (**P9** fix applied; the shell survived).
 - **S12.** Looked around the running system: kernel `6.12.57-ti-g14023e509923`, 4 cores, 1.9 GiB RAM, about 59 MB used at idle. Checked the clock (**→ P6**, cause found), network config (**→ P7**, cause found), kernel modules (**→ P10**), the sensor driver and SPI (**→ P11**) and root file system size (**→ P12**).
+- **S13.** Read the board device tree in TI's kernel source: the mikroBUS SPI controller (`main_spi2`) is already enabled (`status = "okay"`) with its pins, so it only lacks its driver module (**P10**). This corrects an earlier note (from before this restart) that it wasn't enabled. The board also has a TI BQ32000 RTC on I2C at 0x68 (driver `CONFIG_RTC_DRV_BQ32K=m`), besides the SoC's own RTC (**P6**).
+- **S14.** Added this repo's own layer, `meta-vibmon`, to `kas.yml`, with:
+  - a `linux-ti-staging_6.12.bbappend` that adds a config fragment `bmi160.cfg` (`CONFIG_BMI160=m`, `CONFIG_BMI160_SPI=m`) through TI's `KERNEL_CONFIG_FRAGMENTS` (for **P11**);
+  - an image recipe `vibmon-image` (`core-image-minimal` plus only the kernel modules needed: BMI160 SPI, the McSPI controller, both RTCs) (for **P10**), now the build target.
 
 ### Problems
 

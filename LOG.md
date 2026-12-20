@@ -64,6 +64,18 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   The chip-ID warning at probe (**P17**) stayed with every delay, so it has a different cause.
 - **S30.** Made the fix permanent: the overlay sets `spi-cs-inactive-delay-ns = <10000>` (10 µs, five times the measured minimum), with a comment giving the reason and the measurement; the kernel patch is regenerated. Cost: about 30 µs per sample at three reads per sample, of the 625 µs between samples at 1600 Hz. Rebuilding with it.
 - **S31.** Built the S30 image: 6833 tasks, 49 rerun, no warnings or errors; the built overlay has `spi-cs-inactive-delay-ns` = 10000. Flashed (3.5 s) and checked the card: the plain three-line `uEnv.txt` again (replacing the S29 test edits), and only `k3-am625-beagleplay.dtb` and `k3-am625-beagleplay-bmi160.dtbo` in `/boot/dtb/ti/` (**P20** confirmed). Booted with the card's U-Boot: the property is in `/proc/device-tree` from the overlay itself, and `tools/stream.sh` gives 3,200 of 3,200 samples right at 1600 Hz and 200 of 200 at 100 Hz (**P19** confirmed fixed).
+- **S32.** Wrote the baseline measurement, [`tools/baseline.sh`](tools/baseline.sh) (copied to the board over serial). It streams accel X, Y, Z through the IIO buffer at 1600 Hz with the BMI160 data-ready trigger (one interrupt per sample), timestamps on the monotonic clock (taken in the trigger's interrupt handler) and a 4096-sample kernel buffer, so a slow reader can't lose samples. It reports the period and spread of the sample intervals, the extremes, intervals more than 50/100/250 µs off the period, lost samples (counted from long gaps, and from the time span against the samples received), interrupts against samples, the CPU time of the interrupt thread, and the whole system's busy share. Optional load: N busy-loop processes. Checked the interrupt thread during a capture: `irq/490-bmi160_consumer0`, `SCHED_FIFO` priority 50, and it runs the SPI transfers itself (the `spi0` worker thread is not involved).
+- **S33.** Baseline with one interrupt per sample, 60 s (96,000 samples) per run:
+
+  | Run | Runs | Lost samples | Interval range | Spread (SD) | Off by > 100 µs | Interrupt thread CPU |
+  |---|---|---|---|---|---|---|
+  | Idle | 3 | 0 | 584–658 µs | 0.4–0.6 µs | 0 | 25.1–25.2% of a core |
+  | 4 busy loops (all cores busy) | 1 | 0 | 561–670 µs | 0.5 µs | 0 | 25.8% |
+  | SD card read flat out (`dd` from the card) | 5 | 0 in 3 runs; about 17–27 and 36 in the other 2 (**→ P22**) | 196–1,083 µs in the bad runs, 551–679 µs in the others | 3.7–13.8 µs | up to 339 | 25.7–25.9% |
+
+  - The sensor's own output rate is 1617.8 Hz (period 618.1 µs), about 1.1% above the nominal 1600 Hz; the BMI160 runs on its own internal oscillator. Matters later for the frequency axis of the vibration features.
+  - Busy loops change nothing: the interrupt thread is real-time, so ordinary processes can't delay it.
+  - Cost: about 155–160 µs of interrupt-thread time per sample (three separate 3-byte SPI reads at 1 MHz, each with the 10 µs chip-select gap of **P19**, plus driver overhead), so sampling alone takes a quarter of one core. The FIFO should cut both the interrupt rate and the per-sample SPI overhead.
 
 ### Problems
 
@@ -166,6 +178,11 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: the overlay patch is applied to the kernel's git tree without a commit, and the kernel's version script marks a tree with uncommitted changes as dirty.
   - Status: open, cosmetic; kernel and modules match, so nothing breaks.
 
+- **P22. Samples lost under SD-card read load.** Found in S33.
+  - Symptom: in 2 of 5 runs of 60 s with the SD card being read flat out, samples went missing (about 17–27 and 36 per run, roughly 0.03%) and intervals ranged from about 196 to 1,083 µs instead of 618 µs; the other 3 runs lost none. Idle and CPU-loaded runs never lost samples.
+  - Cause: not found yet. With one interrupt per sample, a handler delayed by more than about one period means the BMI160's data register is overwritten before it is read. Something in the SD-card I/O path holds off the data-ready interrupt or its thread for up to about 460 µs at times.
+  - Status: open. This is the failure the hardware FIFO should remove (it holds many samples, so a late handler loses nothing); to be measured again after the FIFO patch.
+
 ### Next
 
-- Measure dropped samples and timing jitter at 1600 Hz with one interrupt per sample (the baseline for the FIFO work).
+- Add hardware FIFO support to the BMI160 driver (watermark interrupt, burst reads), then rerun `tools/baseline.sh` and compare: lost samples under SD load (P22), interrupt rate, interrupt-thread CPU.

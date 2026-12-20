@@ -1,0 +1,3 @@
+fdtfile=ti/k3-am625-beagleplay.dtb
+name_overlays=ti/k3-am625-beagleplay-bmi160.dtbo
+uenvcmd=run bootcmd_ti_mmc

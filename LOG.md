@@ -42,6 +42,17 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
   ![BMI160 breakout wired to the BeaglePlay mikroBUS header](docs/images/bmi160-wiring.jpg)
 
+- **S20.** Wrote the device-tree overlay `k3-am625-beagleplay-bmi160.dtso`: a `bosch,bmi160` node at chip select 0 on `main_spi2`, `spi-max-frequency` 1 MHz (conservative for jumper wires; the chip allows 10 MHz), interrupt `GPIO1_9` rising edge named `INT1`. The board DTB already enables `main_spi2` with its pins and muxes `GPIO1_9` as a GPIO (S13), so the overlay only adds the sensor. It goes into TI's kernel as a patch in the `linux-ti-staging` bbappend (adds the `.dtso` and its line in `arch/arm64/boot/dts/ti/Makefile`). Checked on the host before building: it compiles with `dtc -@`, and `fdtoverlay` applies it to the built `k3-am625-beagleplay.dtb` (which has `__symbols__`), with the node under `spi@20120000` and its interrupt parent `gpio@601000`.
+- **S21.** Worked out how the device tree reaches the kernel. The boot partition holds no DTB and GRUB's `grub.cfg` loads none, so with the EFI/GRUB boot the kernel used the tree U-Boot passed through EFI (`EFI stub: Using DTB from configuration table`). TI's U-Boot environment already has a non-EFI path, `bootcmd_ti_mmc`: it loads `/boot/Image` and `/boot/dtb/${fdtfile}` from the root file system and applies every overlay listed in `name_overlays`; U-Boot's `envboot` runs `uenvcmd` from `uEnv.txt` on the boot partition before its standard boot scan (the `Failed to load 'uEnv.txt'` of **P8**). Added to `meta-vibmon`:
+  - recipe `vibmon-uenv`, which deploys a three-line `uEnv.txt` (`fdtfile=ti/k3-am625-beagleplay.dtb`, `name_overlays=ti/k3-am625-beagleplay-bmi160.dtbo`, `uenvcmd=run bootcmd_ti_mmc`); if any step fails, U-Boot falls back to the EFI/GRUB boot without the overlay;
+  - `IMAGE_EFI_BOOT_FILES:append = " uEnv.txt"` in `vibmon-image`, so wic puts it on the boot partition;
+  - a `KERNEL_DEVICETREE` list in the kernel bbappend (**→ P20**).
+- **S22.** Built: 6833 tasks, 66 rerun, no warnings or errors. Flashed (3.5 s) and checked the card: `uEnv.txt` on the boot partition, `k3-am625-beagleplay-bmi160.dtbo` in `/boot/dtb/ti/`, but so are all of TI's other DTBs (**→ P20**); the kernel version gained `-dirty` (**→ P21**).
+- **S23.** First boots ran the eMMC's factory U-Boot, not the card's (**→ P18**); the overlay was not applied. Booted again holding the right button.
+- **S24.** Booted with the card's U-Boot 2025.01: it loaded `uEnv.txt`, ran `uenvcmd`, loaded the kernel (22 MB), the DTB and the overlay (544 bytes), applied it and started the kernel with `root=PARTUUID=…` from TI's `args_mmc`. The kernel created `spi0.0` with modalias `bmi160`; `bmi160_spi` bound and registered `iio:device0` (name `bmi160`) and trigger `bmi160-dev0`, with the interrupt on `GPIO 9 Edge` (**P11** resolved). The probe logs `Chip id not found: ff` (**→ P17**), but register 0x00 reads `d1` afterwards (through regmap debugfs). Single reads through sysfs are right: at rest, X ≈ 40, Y ≈ 1000, Z ≈ 16,550 raw at 0.000598 m/s² per LSB (±2 g), so Z ≈ 9.9 m/s² (gravity, breakout lying flat), gyro ≈ 0; the same at 100 Hz and 1600 Hz output rate.
+- **S25.** Streamed accel X, Y, Z plus timestamp through the IIO buffer with the `bmi160-dev0` (INT1 data-ready) trigger at 1600 Hz: 3,200 samples in 1.99 s (about 1,608 Hz) and 3,223 interrupts counted on `GPIO 9`, so INT1 and the interrupt path work. But the streamed values are wrong (**→ P19**).
+- **S26.** Rebuilt with `KERNEL_DEVICETREE_PREFIX` cleared in the kernel bbappend (fixes **P20**): 6833 tasks, 40 rerun, no warnings or errors. The new root file system's `/boot/dtb/ti/` holds only `k3-am625-beagleplay.dtb` and `k3-am625-beagleplay-bmi160.dtbo`. Not yet flashed.
+
 ### Problems
 
 - **P1. poky did not answer over `git://`.** Found in S3; fixed in S3.
@@ -88,11 +99,11 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: `core-image-minimal` installs only the kernel image; modules are separate packages that nothing pulls in. TI's kernel config builds many needed drivers as modules, including the RTC (P6), the SPI controller for mikroBUS (`CONFIG_SPI_OMAP24XX=m`) and the IIO triggered buffer (`CONFIG_IIO_TRIGGERED_BUFFER=m`) the BMI160 driver uses.
   - Fix (planned): install only the modules needed, not all of them (P12), via `IMAGE_INSTALL` of the specific `kernel-module-*` packages.
   - Status: resolved in S17 (fixed in S14, built in S15).
-- **P11. BMI160 driver not built.** Found in S12; driver built in S14 and S15; device-tree part still open.
+- **P11. BMI160 driver not built.** Found in S12; driver built in S14 and S15; device tree added in S20 and S21; resolved in S24.
   - Symptom: `/proc/config.gz` shows `# CONFIG_BMI160_SPI is not set` and `# CONFIG_BMI160_I2C is not set`. Also no SPI controller is registered (`/sys/class/spi_master/` empty) and no IIO devices.
   - Cause: TI's defconfig doesn't enable this sensor. The empty SPI list is expected: the mikroBUS SPI controller isn't enabled in the board device tree (needs the overlay) and its driver is a module (P10).
-  - Fix (planned): a kernel config fragment enabling `CONFIG_BMI160_SPI` in a `linux-ti-staging` bbappend, plus the device-tree overlay.
-  - Status: open; blocks the sensor work.
+  - Fix: a kernel config fragment enabling `CONFIG_BMI160_SPI` in a `linux-ti-staging` bbappend (S14), plus the device-tree overlay applied by U-Boot (S20, S21).
+  - Status: resolved in S24 (driver bound, `iio:device0` present, single reads correct).
 - **P12. Root file system is sized to fit, with little room.** Found in S12.
   - Symptom: `/` is 107.5 MB with 38 MB free, on a 32 GB card.
   - Cause: the image's ext4 partition is sized from its contents plus a small margin, and nothing grows it on first boot.
@@ -117,6 +128,30 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Fix: soldered a header pin into the pad. A loose pin pushed into the hole was ruled out: it would make intermittent contact and show up as flaky interrupts.
   - Status: resolved.
 
+- **P17. Chip ID reads `ff` at probe.** Found in S24.
+  - Symptom: `bmi160_spi spi0.0: Chip id not found: ff` on every probe, also on a rebind long after power-on. In this kernel it is only a warning: the probe goes on and the device works. Read later, register 0x00 is `d1`, the BMI160's ID.
+  - Cause (likely, not confirmed): the probe reads the ID too soon after its own soft reset. `bmi160_chip_init()` sends the soft-reset command, waits 1 ms, does a dummy read of 0x7F (the CS rising edge that puts the chip back in SPI mode after the reset), then reads the ID. The soft reset returns the chip to I²C mode, and the first reads after it come back as all ones here.
+  - Status: open, low priority; harmless now. To look at when patching this driver for the FIFO.
+- **P18. Board booted the factory U-Boot from the eMMC.** Found in S23; resolved in S23.
+  - Symptom: the log showed `U-Boot SPL 2021.01-gb248392d (Jan 04 2023)` instead of the card's U-Boot 2025.01, three boots in a row. That U-Boot found GRUB on the card and booted this project's kernel through EFI anyway, so the system came up normally, but it doesn't read `uEnv.txt`, so the overlay was not applied.
+  - Cause: the boot ROM only starts from the SD card if USR is held when power comes on; the first boot had no button, the next two had the wrong button pressed.
+  - Fix: hold USR (not RST or PWR) while plugging in power, or hold USR and press RST.
+  - Status: resolved. The U-Boot version line is the quick check for which boot loader ran.
+- **P19. Streamed samples are wrong after the first channel.** Found in S25.
+  - Symptom: in the IIO buffer, only the first enabled channel of each sample is right. With X, Y, Z enabled, X is right, the Y slot holds Z's value (0x40xx, about 16,500) and the Z slot holds a nearly constant 0x50xx; only 1 of 3,200 samples looked like a sensor at rest, and Z averaged about 20,000. Streaming Y alone gives the right Y. The same at 100 Hz, so it is not the rate. Single sysfs reads of every channel stay right.
+  - Cause: not found yet. The wrong values match whole registers further on: the Y read returns registers 0x16/0x17 (Z) instead of 0x14/0x15, and the Z read returns 0x1A/0x1B (sensor time byte 2 and STATUS) instead of 0x16/0x17. The driver's addresses are right (scan indexes 7, 8, 9 from base 0x04, two bytes each). In streaming the driver does three separate two-byte SPI reads back to back, from the interrupt thread; in sysfs reads they are far apart. Suspects: chip select going high too briefly between back-to-back transfers for the BMI160 to end the transaction, or INT1 (active only while streaming) switching during the reads and coupling into the SPI wires, which run next to it.
+  - Status: open; blocks the 1600 Hz baseline measurement. Next: try `spidev` (built as a module) with a small test program to time back-to-back transfers, and separate the INT1 wire from the SPI wires.
+- **P20. `KERNEL_DEVICETREE` in the bbappend was ignored.** Found in S22; fix built in S26.
+  - Symptom: after S22, `/boot/dtb/ti/` still had every BeaglePlay and SK board DTB and overlay, not only the two set in the bbappend.
+  - Cause: meta-ti adds its `ti-devicetree-prefix` class through `KERNEL_CLASSES`, which is inherited after bbappends are parsed, so the class's own `KERNEL_DEVICETREE` (every `.dts`/`.dtso` in the kernel source matching `KERNEL_DEVICETREE_PREFIX`) replaced the bbappend's.
+  - Fix: also set `KERNEL_DEVICETREE_PREFIX = ""` in the bbappend, so the class is not inherited and the bbappend's list stands.
+  - Status: fix built in S26; not yet on the board.
+- **P21. Kernel version now ends in `-dirty`.** Found in S22.
+  - Symptom: `6.12.57-ti-g14023e509923-dirty` (kernel files in `/boot`, module directory).
+  - Cause: the overlay patch is applied to the kernel's git tree without a commit, and the kernel's version script marks a tree with uncommitted changes as dirty.
+  - Status: open, cosmetic; kernel and modules match, so nothing breaks.
+
 ### Next
 
-- Write the device-tree overlay for the BMI160 on `main_spi2` with INT1 on `GPIO1_9`, get it applied at boot, then check the driver binds and the IIO device appears (P11).
+- Find and fix P19 (streamed samples wrong after the first channel), then measure dropped samples and timing jitter at 1600 Hz with one interrupt per sample.
+- Put the S26 image on the board and check `/boot/dtb/ti/` holds only the two files (P20).

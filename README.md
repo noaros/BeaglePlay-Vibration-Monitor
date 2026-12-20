@@ -28,4 +28,4 @@ The model is an autoencoder trained only on normal running, so a fault shows up 
 
 ## Status
 
-Work in progress, built in small iterations.
+Work in progress.

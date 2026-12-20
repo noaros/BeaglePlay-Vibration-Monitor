@@ -52,6 +52,17 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S24.** Booted with the card's U-Boot 2025.01: it loaded `uEnv.txt`, ran `uenvcmd`, loaded the kernel (22 MB), the DTB and the overlay (544 bytes), applied it and started the kernel with `root=PARTUUID=…` from TI's `args_mmc`. The kernel created `spi0.0` with modalias `bmi160`; `bmi160_spi` bound and registered `iio:device0` (name `bmi160`) and trigger `bmi160-dev0`, with the interrupt on `GPIO 9 Edge` (**P11** resolved). The probe logs `Chip id not found: ff` (**→ P17**), but register 0x00 reads `d1` afterwards (through regmap debugfs). Single reads through sysfs are right: at rest, X ≈ 40, Y ≈ 1000, Z ≈ 16,550 raw at 0.000598 m/s² per LSB (±2 g), so Z ≈ 9.9 m/s² (gravity, breakout lying flat), gyro ≈ 0; the same at 100 Hz and 1600 Hz output rate.
 - **S25.** Streamed accel X, Y, Z plus timestamp through the IIO buffer with the `bmi160-dev0` (INT1 data-ready) trigger at 1600 Hz: 3,200 samples in 1.99 s (about 1,608 Hz) and 3,223 interrupts counted on `GPIO 9`, so INT1 and the interrupt path work. But the streamed values are wrong (**→ P19**).
 - **S26.** Rebuilt with `KERNEL_DEVICETREE_PREFIX` cleared in the kernel bbappend (fixes **P20**): 6833 tasks, 40 rerun, no warnings or errors. The new root file system's `/boot/dtb/ti/` holds only `k3-am625-beagleplay.dtb` and `k3-am625-beagleplay-bmi160.dtbo`. Not yet flashed.
+- **S27.** Started debugging **P19**. Put a test script on the board ([`tools/stream.sh`](tools/stream.sh), copied over the serial console): it enables accel X, Y, Z and the timestamp, selects the `bmi160-dev0` trigger, streams N samples at a given rate with `dd`, and counts how many look like the sensor at rest (|X| < 1500, Y between −500 and 2500, Z between 15,000 and 18,000 raw). Reproduced the fault: 0 of 3,200 samples right at 1600 Hz.
+- **S28.** Read the chip-select handling in the McSPI driver (`spi-omap2-mcspi.c`). Each register read is one SPI message of two transfers (1 address byte, 2 data bytes), so the driver uses its single-channel mode: chip select is held by the `FORCE` bit from the start to the end of each message, then released, and asserted again for the next message, with only driver overhead in between. This fit the evidence (**P19**): one read per sample (Y alone, 625 µs apart) came back right, but in three reads back to back the 2nd and 3rd came back from registers 2 and 4 bytes further on, the bytes already read in that sample. That is what happens if the BMI160 misses the chip-select-high pulse between reads and carries on its burst. Checked that the SPI core's `spi-cs-inactive-delay-ns` property would take effect here: the core applies it after every chip-select release when the controller has no `set_cs_timing` hook, and McSPI has none.
+- **S29.** Tested the chip-select gap without rebuilding: from the board itself, edited `uEnv.txt` on the boot partition so U-Boot runs `fdt set /bus@f0000/spi@20120000/imu@0 spi-cs-inactive-delay-ns <N>` after applying the overlay, then rebooted (a software reboot keeps booting from the card; no button needed) and checked the property under `/proc/device-tree` before streaming. Results, 3,200 samples at 1600 Hz each:
+  - no added delay: 0 right;
+  - 1 µs: 16 right;
+  - 2 µs: 3,200 right;
+  - 5 µs: 3,200 right;
+  - 10 µs: 3,200 right (Z ≈ 16,500, Y ≈ 1,000, matching the single reads).
+
+  The chip-ID warning at probe (**P17**) stayed with every delay, so it has a different cause.
+- **S30.** Made the fix permanent: the overlay sets `spi-cs-inactive-delay-ns = <10000>` (10 µs, five times the measured minimum), with a comment giving the reason and the measurement; the kernel patch is regenerated. Cost: about 30 µs per sample at three reads per sample, of the 625 µs between samples at 1600 Hz. Rebuilding with it.
 
 ### Problems
 
@@ -131,16 +142,19 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **P17. Chip ID reads `ff` at probe.** Found in S24.
   - Symptom: `bmi160_spi spi0.0: Chip id not found: ff` on every probe, also on a rebind long after power-on. In this kernel it is only a warning: the probe goes on and the device works. Read later, register 0x00 is `d1`, the BMI160's ID.
   - Cause (likely, not confirmed): the probe reads the ID too soon after its own soft reset. `bmi160_chip_init()` sends the soft-reset command, waits 1 ms, does a dummy read of 0x7F (the CS rising edge that puts the chip back in SPI mode after the reset), then reads the ID. The soft reset returns the chip to I²C mode, and the first reads after it come back as all ones here.
+  - Not the chip-select gap of P19: the warning stayed with 2 to 10 µs of chip-select-high time (S29).
   - Status: open, low priority; harmless now. To look at when patching this driver for the FIFO.
 - **P18. Board booted the factory U-Boot from the eMMC.** Found in S23; resolved in S23.
   - Symptom: the log showed `U-Boot SPL 2021.01-gb248392d (Jan 04 2023)` instead of the card's U-Boot 2025.01, three boots in a row. That U-Boot found GRUB on the card and booted this project's kernel through EFI anyway, so the system came up normally, but it doesn't read `uEnv.txt`, so the overlay was not applied.
   - Cause: the boot ROM only starts from the SD card if USR is held when power comes on; the first boot had no button, the next two had the wrong button pressed.
   - Fix: hold USR (not RST or PWR) while plugging in power, or hold USR and press RST.
   - Status: resolved. The U-Boot version line is the quick check for which boot loader ran.
-- **P19. Streamed samples are wrong after the first channel.** Found in S25.
+- **P19. Streamed samples are wrong after the first channel.** Found in S25; cause found in S28 and S29; fixed in S30.
   - Symptom: in the IIO buffer, only the first enabled channel of each sample is right. With X, Y, Z enabled, X is right, the Y slot holds Z's value (0x40xx, about 16,500) and the Z slot holds a nearly constant 0x50xx; only 1 of 3,200 samples looked like a sensor at rest, and Z averaged about 20,000. Streaming Y alone gives the right Y. The same at 100 Hz, so it is not the rate. Single sysfs reads of every channel stay right.
-  - Cause: not found yet. The wrong values match whole registers further on: the Y read returns registers 0x16/0x17 (Z) instead of 0x14/0x15, and the Z read returns 0x1A/0x1B (sensor time byte 2 and STATUS) instead of 0x16/0x17. The driver's addresses are right (scan indexes 7, 8, 9 from base 0x04, two bytes each). In streaming the driver does three separate two-byte SPI reads back to back, from the interrupt thread; in sysfs reads they are far apart. Suspects: chip select going high too briefly between back-to-back transfers for the BMI160 to end the transaction, or INT1 (active only while streaming) switching during the reads and coupling into the SPI wires, which run next to it.
-  - Status: open; blocks the 1600 Hz baseline measurement. Next: try `spidev` (built as a module) with a small test program to time back-to-back transfers, and separate the INT1 wire from the SPI wires.
+  - Clue: the wrong values are whole registers further on. The Y read returns registers 0x16/0x17 (Z) instead of 0x14/0x15, and the Z read returns 0x1A/0x1B (sensor time byte 2 and STATUS) instead of 0x16/0x17: offsets of 2 and 4 bytes, the data bytes already read in that sample. The driver's addresses are right (scan indexes 7, 8, 9 from base 0x04, two bytes each).
+  - Cause: chip-select timing. The driver reads each channel as a separate SPI message, back to back from the interrupt thread. Between messages McSPI releases chip select only briefly, and the BMI160 misses it, so it treats the next read as the rest of the previous burst. Single sysfs reads are milliseconds apart, and one read per sample is 625 µs apart, so they are fine. Shown in S29: adding 2 µs or more of chip-select-high time between transfers fixes it; 1 µs does not. Ruled out along the way: the sample rate (S25), wrong addresses or scan mask in the driver (S25), the wiring (single reads right on every channel). INT1 crosstalk was a suspect, but the fix leaves INT1 untouched.
+  - Fix: `spi-cs-inactive-delay-ns = <10000>` in the overlay (S30). The property is in the device tree, not the driver, because it is a timing need of this device on this bus.
+  - Status: fixed with a U-Boot device-tree edit in S29; the overlay with the fix is being built (S30), to be confirmed on the board.
 - **P20. `KERNEL_DEVICETREE` in the bbappend was ignored.** Found in S22; fix built in S26.
   - Symptom: after S22, `/boot/dtb/ti/` still had every BeaglePlay and SK board DTB and overlay, not only the two set in the bbappend.
   - Cause: meta-ti adds its `ti-devicetree-prefix` class through `KERNEL_CLASSES`, which is inherited after bbappends are parsed, so the class's own `KERNEL_DEVICETREE` (every `.dts`/`.dtso` in the kernel source matching `KERNEL_DEVICETREE_PREFIX`) replaced the bbappend's.
@@ -153,5 +167,5 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Find and fix P19 (streamed samples wrong after the first channel), then measure dropped samples and timing jitter at 1600 Hz with one interrupt per sample.
-- Put the S26 image on the board and check `/boot/dtb/ti/` holds only the two files (P20).
+- Flash the S30 image and confirm on the board: streaming right with the overlay's own delay (P19), and only two DTBs in `/boot/dtb/ti/` (P20).
+- Measure dropped samples and timing jitter at 1600 Hz with one interrupt per sample (the baseline for the FIFO work).

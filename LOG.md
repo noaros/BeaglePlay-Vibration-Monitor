@@ -14,6 +14,8 @@ A record of the steps taken on this project, newest at the bottom, with problems
 6. Output: `core-image-minimal-beagleplay-ti.rootfs.wic.xz` and its `.wic.bmap`, in `build/deploy-ti/images/beagleplay-ti/`.
 7. Flashed the image to a 32 GB microSD card with `bmaptool copy` (91 MiB written, 3.5 s). The card now has a 128 MiB FAT boot partition (`tiboot3.bin`, `tispl.bin`, `u-boot.img`, kernel `Image`) and a 117 MiB ext4 root partition.
 
+8. Booted the board from the card (USR button held at power-on) with the serial console captured. Boot chain worked end to end: R5 SPL, A53 SPL, U-Boot 2025.01, GRUB 2.12 (via U-Boot's EFI boot), then TI's kernel 6.12.57 (`Machine model: BeagleBoard.org BeaglePlay`, AM62X SR1.0 GP, 2 GiB DRAM). Root file system mounted from the card at about 2.6 s, SysV init reached runlevel 5 and the login prompt appeared on the serial console.
+
 ### Problems
 
 1. **poky did not answer over `git://`.**
@@ -34,7 +36,22 @@ A record of the steps taken on this project, newest at the bottom, with problems
    - Cause: the kernel had not re-read the partition table; the data on the card was already correct.
    - Fix: `blockdev --rereadpt` on the card, then checked with `fdisk -l` and by mounting the boot partition read-only.
    - Status: resolved; harmless, but easy to mistake for a failed flash.
+5. **Cannot log in: root is locked.**
+   - Symptom: at the serial login prompt, `root` gives `Login incorrect` at once, without asking for a password.
+   - Cause: since scarthgap, an image only allows a password-less root login when the image feature `empty-root-password` is set (the older `debug-tweaks` bundled it). `kas.yml` sets no image features, so the root account is locked.
+   - Fix: add `empty-root-password` and `allow-root-login` to `EXTRA_IMAGE_FEATURES` in `kas.yml`. This is acceptable only because the board is a lab device reached over its serial console, and the image has no SSH server or other network login. No password is set or stored in the repo.
+   - Status: in progress.
+6. **`hwclock` errors at boot, clock at 2018.**
+   - Symptom: three `hwclock: can't open '/dev/misc/rtc'` lines, and the date shows `Fri Mar 9 12:34:56 UTC 2018`.
+   - Cause: not yet checked; likely no RTC device node in this image or kernel config, and the board has no network time without Ethernet. Probably harmless for now.
+   - Status: open, low priority (timestamps matter later for timing measurements, which will use the monotonic clock anyway).
+7. **No network at boot.**
+   - Symptom: `udhcpc` gets no lease on `eth0`, then `ip: SIOCGIFFLAGS: No such device` for a second interface.
+   - Cause: no Ethernet cable connected (expected). The second message is the default network config naming an interface this board doesn't have under that name; not checked yet.
+   - Status: open, low priority; the board is reached over serial.
+8. **Harmless boot messages noted.** U-Boot: `Failed to load 'uEnv.txt'`, `Cannot persist EFI variables without system partition`, a random MAC for the second Ethernet port; GRUB: `serial port 'com0' isn't found` (GRUB's own console only, the kernel console works). None stopped the boot.
+9. **Tooling slip on the host.** Stopping the serial capture with `pkill -f <script name>` also killed the shell that ran it, because that shell's own command line contained the same name, so the next command in it never ran. Fix: stop background jobs by PID or job ID instead. Status: resolved.
 
 ### Next
 
-- Boot the board from the card and watch the serial console.
+- Allow root login on the serial console, rebuild, reflash, and log in.

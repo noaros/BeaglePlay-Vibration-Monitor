@@ -28,6 +28,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S16.** Flashed `vibmon-image` to the card (3.6 s). Checked on the card: the seven module files are in `/lib/modules/` (**P10**); root file system still 108 MB with 39 MB free (**P12**).
 - **S17.** Booted `vibmon-image` (no sensor connected). Modules loaded automatically from the device tree: `spi_omap2_mcspi`, `rtc_bq32k`, `rtc_ti_k3`. The mikroBUS SPI controller is registered as `spi0` (`20120000.spi`, McSPI2) with no devices on it; the BMI160 modules stay unloaded, as expected with nothing in the device tree describing the sensor (**P10** resolved; **P11** waits on the overlay). Both RTCs registered (`rtc0` the BQ32000, `rtc1` the SoC's) (**→ P13**, replaces **P6**).
 - **S18.** Worked out the mikroBUS header (J21) pin mapping for the wiring and the overlay (**→ P14**). From the BeaglePlay schematic page for J21 (rendered from the SVG on docs.beagleboard.org): CS = `SPI2_CS0`, SCK = `SPI2_CLK`, MISO = `SPI2_D0`, MOSI = `SPI2_D1`, INT = `GPIO1_9`, RST = `GPIO1_12`, AN = `GPIO1_10`, PWM = `GPIO1_11`. The header's +3.3V pin is fed from `VDD_3V3` through a Schottky diode (D21), so it sits a little below 3.3 V; fine for the BMI160 (1.71 to 3.6 V). Each signal has an ESD diode to ground. D0 as input and D1 as output is the McSPI default, so the overlay needs no pin-direction override. This matches the pin groups in the kernel device tree (S13): SPI2 pins in `mikrobus_spi_pins_default`, `GPIO1_9` muxed as GPIO in `mikrobus_gpio_pins_default`.
+- **S19.** Wired the BMI160 breakout to the mikroBUS header (J21) over SPI, with the board powered off. The breakout labels its signal pins by their I²C names (**→ P15**) and had no pin fitted on INT1 (**→ P16**). Wiring, breakout → J21 (wire color):
+  - INT1 → INT (purple), the only wire to the header's right-hand column;
+  - CS → CS (yellow);
+  - SCL → SCK (green);
+  - SA0 → MISO (blue);
+  - SDA → MOSI (white);
+  - 3V3 → +3.3V (red);
+  - GND → GND (black).
+  - Not connected: breakout VIN (input to its own regulator for 5 V systems; the board already supplies 3.3 V, and feeding 3.3 V through the regulator would leave the chip less), INT2, and the header's +5V, SCL, SDA, AN, RST, PWM, RX and TX.
+  - SPI rather than I²C: faster transfers (up to 10 MHz on SPI against 400 kHz on I²C), so shorter reads and less timing jitter at 1600 Hz and a quick burst read of the 1 KB FIFO later; the SPI driver, controller module and pins were already in place (S13 to S17). The BMI160 starts in I²C mode and switches to SPI on a rising edge of CS; the Linux driver does this with a dummy read at probe.
 
 ### Problems
 
@@ -93,7 +103,17 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: the mapping only appears in the schematic, which the docs show as an image. Its labels are drawn as shapes, so the SVG can't be searched as text.
   - Fix: rendered the schematic SVG to an image and read the nets off it, then checked them against the pin groups in the kernel device tree.
   - Status: resolved.
+- **P15. Breakout pins carry I²C names.** Found in S19; resolved in S19.
+  - Symptom: the breakout's signal pins are labeled SCL, SDA, CS and SA0, with no SPI names (SCK, MOSI, MISO) on it.
+  - Cause: the BMI160 shares pins between I²C and SPI, and the breakout is labeled for I²C. In SPI mode SCL is the clock, SDA is data into the chip, and SA0 (the I²C address select) is data out of the chip.
+  - Fix: wired SCL → SCK, SDA → MOSI, SA0 → MISO. The header's own SCL and SDA pins (right-hand column) are not used, which is easy to get wrong by matching names.
+  - Status: resolved.
+- **P16. INT1 pad had no pin.** Found in S19; resolved in S19.
+  - Symptom: INT1 on the breakout is an empty through-hole pad, so there was nothing to put a jumper on.
+  - Cause: the breakout ships with that pad unpopulated.
+  - Fix: soldered a header pin into the pad. A loose pin pushed into the hole was ruled out: it would make intermittent contact and show up as flaky interrupts.
+  - Status: resolved.
 
 ### Next
 
-- Wire the BMI160 to the mikroBUS header (board powered off), then write the device-tree overlay (P11).
+- Write the device-tree overlay for the BMI160 on `main_spi2` with INT1 on `GPIO1_9`, get it applied at boot, then check the driver binds and the IIO device appears (P11).

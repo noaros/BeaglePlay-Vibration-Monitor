@@ -77,6 +77,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Busy loops change nothing: the interrupt thread is real-time, so ordinary processes can't delay it.
   - Cost: about 155–160 µs of interrupt-thread time per sample (three separate 3-byte SPI reads at 1 MHz, each with the 10 µs chip-select gap of **P19**, plus driver overhead), so sampling alone takes a quarter of one core. The FIFO should cut both the interrupt rate and the per-sample SPI overhead.
 
+- **S34.** Studied the mainline `bmi160` driver in this kernel (6.12): it has no FIFO support ("TODO: magnetometer, hardware FIFO" in its header) and reads each enabled channel with its own SPI transfer per data-ready interrupt. As a model, read how `bmc150-accel` (another Bosch IIO driver) does it: buffer setup hooks that start the FIFO only when the buffer runs without a trigger, IIO's `hwfifo_set_watermark` and `hwfifo_flush_to_buffer` hooks, and timestamps spread over the frames read in one burst.
+- **S35.** Wrote FIFO support as a second kernel patch, [`0002-iio-imu-bmi160-add-hardware-FIFO-support.patch`](meta-vibmon/recipes-kernel/linux/files/0002-iio-imu-bmi160-add-hardware-FIFO-support.patch), added to the bbappend:
+  - With the data-ready trigger selected, the driver works as before (one interrupt per sample), so the baseline stays reproducible.
+  - With no trigger, the buffer runs in IIO's software mode and the driver uses the chip's 1 KB FIFO: header mode (each frame starts with a header byte), accel and/or gyro frames depending on the enabled channels, watermark interrupt routed to INT1. The interrupt thread reads the FIFO length, then the whole FIFO in one SPI burst, and pushes the frames.
+  - Overflow: in header mode the chip reports frames it had to drop with a skip frame; the driver keeps their places in the frame count and logs a rate-limited "FIFO overflow" warning, so loss is visible.
+  - Timestamps: frames are numbered from the start of the run, and each frame's time sits on a grid. The grid's period is estimated from the first and latest watermark interrupts (it converges on the sensor's own clock, which runs 1.1% fast, S33); its phase follows the interrupt times slowly (1/8 of each error), so one late interrupt barely moves it.
+  - Watermark: set through the buffer's standard `watermark` file, in frames (1–145); the chip counts in 4-byte units, so the driver rounds and shows the value in effect in `buffer/hwfifo_watermark`.
+  - Built: kernel modules compile without warnings; image built (6833 tasks).
+- **S36.** Extended [`tools/baseline.sh`](tools/baseline.sh) with a mode argument: `trigger` (as in S33) or `fifo` with a watermark (default 64 frames, about 40 ms at 1600 Hz; the FIFO holds 146 accel frames, about 90 ms). In FIFO mode it measures the interrupt thread `irq/NNN-bmi160` and counts the driver's overflow warnings; since FIFO timestamps are estimates, their gaps (not their spread) are what count as lost samples.
+
 ### Problems
 
 - **P1. poky did not answer over `git://`.** Found in S3; fixed in S3.
@@ -185,4 +195,4 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Add hardware FIFO support to the BMI160 driver (watermark interrupt, burst reads), then rerun `tools/baseline.sh` and compare: lost samples under SD load (P22), interrupt rate, interrupt-thread CPU.
+- Flash the S35 image, check FIFO mode on the board (samples right, no gaps at rest), then rerun `tools/baseline.sh` in both modes and compare: lost samples under SD load (P22), interrupt rate, interrupt-thread CPU.

@@ -1,8 +1,8 @@
 #!/bin/sh
-# baseline.sh [count] [label] [load]
+# baseline.sh [count] [label] [load] [mode] [watermark]
 #
-# Stream accel X, Y, Z through the IIO buffer at 1600 Hz with the BMI160's
-# data-ready trigger (one interrupt per sample) and report the spacing of the
+# Stream accel X, Y, Z through the IIO buffer at 1600 Hz and report the
+# spacing of the
 # sample timestamps: mean period, spread, extremes, gaps (missed samples) and
 # how many interrupts arrived compared with samples read. lost counts samples
 # missing from long gaps; lost_by_span compares the samples received with the
@@ -11,27 +11,48 @@
 # count: samples to read (default 16000, 10 s at 1600 Hz)
 # label: free text echoed in the result line
 # load:  number of busy-loop processes to run meanwhile (default 0)
+# mode:  trigger (default) or fifo
+# watermark: FIFO mode only, frames per watermark interrupt (default 64)
 #
-# Timestamps are taken in the trigger's interrupt handler, on the monotonic
-# clock, so they show when each data-ready interrupt was handled.
+# trigger: the BMI160's data-ready trigger, one interrupt per sample.
+# Timestamps are taken in the interrupt handler, on the monotonic clock, so
+# they show when each data-ready interrupt was handled. The thread that reads
+# each sample over SPI is irq/NNN-bmi160_consumer0 (SCHED_FIFO).
 #
-# Also reports the CPU time of the threaded interrupt handler that reads each
-# sample over SPI (irq/NNN-bmi160_consumer0, SCHED_FIFO), and the share of
-# all CPU time not idle during the run (from /proc/stat).
+# fifo: no trigger; the driver uses the chip's FIFO and reads it in one burst
+# per watermark interrupt, in the interrupt thread irq/NNN-bmi160. Timestamps
+# are the driver's estimate of each frame's time, so their spread says little,
+# but frames the chip drops on overflow leave gaps, counted as lost. Also
+# reports the driver's FIFO overflow warnings from the kernel log.
+#
+# Also reports the CPU time of that interrupt thread, and the share of all
+# CPU time not idle during the run (from /proc/stat).
 
 N=${1:-16000}
 LABEL=${2:-run}
 LOAD=${3:-0}
+MODE=${4:-trigger}
+WM=${5:-64}
 D=/sys/bus/iio/devices/iio:device0
 
 echo 0 > $D/buffer/enable 2>/dev/null
 echo monotonic > $D/current_timestamp_clock
 for c in x y z; do echo 1 > $D/scan_elements/in_accel_${c}_en; done
 echo 1 > $D/scan_elements/in_timestamp_en
-cat /sys/bus/iio/devices/trigger0/name > $D/trigger/current_trigger
 echo 1600 > $D/in_accel_sampling_frequency
 # A deep kernel buffer, so a slow reader can't be the cause of lost samples.
 echo 4096 > $D/buffer/length
+if [ "$MODE" = fifo ]; then
+	echo > $D/trigger/current_trigger
+	echo $WM > $D/buffer/watermark
+	THREAD='irq/*-bmi160'
+else
+	cat /sys/bus/iio/devices/trigger0/name > $D/trigger/current_trigger
+	echo 1 > $D/buffer/watermark
+	WM=0
+	THREAD='irq/*bmi160_consumer*'
+fi
+OV0=$(dmesg | grep -c 'FIFO overflow')
 
 PIDS=""
 i=0
@@ -51,20 +72,21 @@ I0=$(irq)
 echo 1 > $D/buffer/enable
 TP=""
 for d in /proc/[0-9]*; do
-	case "$(cat $d/comm 2>/dev/null)" in irq/*bmi160*) TP=${d#/proc/} ;; esac
+	case "$(cat $d/comm 2>/dev/null)" in $THREAD) TP=${d#/proc/} ;; esac
 done
 T0=$(ticks $TP); C0=$(cpu)
 dd if=/dev/iio:device0 of=/tmp/b bs=16 count=$N 2>/dev/null
 T1=$(ticks $TP); C1=$(cpu)
 echo 0 > $D/buffer/enable
 I1=$(irq)
+[ "$MODE" = fifo ] && echo "hwfifo_watermark=$(cat $D/buffer/hwfifo_watermark) overflow_warnings=$(($(dmesg | grep -c 'FIFO overflow') - OV0))"
 THR=$((T1 - T0))
 set -- $C0; CT0=$1; CI0=$2
 set -- $C1; CT1=$1; CI1=$2
 BUSY=$(awk -v t=$((CT1 - CT0)) -v i=$((CI1 - CI0)) 'BEGIN { printf "%.1f", 100 * (t - i) / t }')
 [ -n "$PIDS" ] && kill $PIDS
 
-od -v -d /tmp/b | awk -v label="$LABEL" -v load="$LOAD" -v irqs=$((I1 - I0)) -v thr=$THR -v busy=$BUSY '
+od -v -d /tmp/b | awk -v label="$LABEL" -v load="$LOAD" -v mode=$MODE -v wm=$WM -v irqs=$((I1 - I0)) -v thr=$THR -v busy=$BUSY '
 NF == 9 {
 	t = $6 + $7 * 65536 + $8 * 4294967296 + $9 * 281474976710656
 	n++
@@ -86,7 +108,7 @@ END {
 		if (dev > 100) o100++
 		if (dev > 250) o250++
 	}
-	printf "BASELINE label=%s load=%d samples=%d span_s=%.3f rate_hz=%.1f period_us=%.2f sd_us=%.2f min_us=%.1f max_us=%.1f gaps=%d lost=%d lost_by_span=%d dev_gt50us=%d dev_gt100us=%d dev_gt250us=%d irqs=%d irq_thread_cpu_pct=%.2f irq_thread_us_per_sample=%.1f system_busy_pct=%s\n",
-		label, load, n, (p - t0) / 1e9, 1e6 / per, per, sd, mn, mx, gaps + 0, lost + 0, int((p - t0) / 1000 / per + 0.5) + 1 - n, o50 + 0, o100 + 0, o250 + 0, irqs,
+	printf "BASELINE label=%s mode=%s wm=%d load=%d samples=%d span_s=%.3f rate_hz=%.1f period_us=%.2f sd_us=%.2f min_us=%.1f max_us=%.1f gaps=%d lost=%d lost_by_span=%d dev_gt50us=%d dev_gt100us=%d dev_gt250us=%d irqs=%d irq_thread_cpu_pct=%.2f irq_thread_us_per_sample=%.1f system_busy_pct=%s\n",
+		label, mode, wm, load, n, (p - t0) / 1e9, 1e6 / per, per, sd, mn, mx, gaps + 0, lost + 0, int((p - t0) / 1000 / per + 0.5) + 1 - n, o50 + 0, o100 + 0, o250 + 0, irqs,
 		100 * thr / 100 / ((p - t0) / 1e9), thr * 10000 / n, busy
 }'

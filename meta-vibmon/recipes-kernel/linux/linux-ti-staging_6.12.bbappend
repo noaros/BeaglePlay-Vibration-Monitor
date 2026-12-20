@@ -3,6 +3,7 @@ FILESEXTRAPATHS:prepend := "${THISDIR}/files:"
 SRC_URI += " \
     file://bmi160.cfg \
     file://0001-arm64-dts-ti-k3-am625-beagleplay-add-BMI160-mikroBUS.patch \
+    file://0002-iio-imu-bmi160-add-hardware-FIFO-support.patch \
 "
 
 # TI's setup-defconfig.inc merges these into the defconfig.

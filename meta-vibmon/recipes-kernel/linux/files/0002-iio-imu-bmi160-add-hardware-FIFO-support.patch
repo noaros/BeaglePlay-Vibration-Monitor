@@ -1,0 +1,716 @@
+From c04f2c996a0be9cf5a7d18dcd2526292b29d6ad0 Mon Sep 17 00:00:00 2001
+From: noaros <27961818+noaros@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 16:14:44 -0500
+Subject: [PATCH] iio: imu: bmi160: add hardware FIFO support
+
+Use the BMI160's 1 KB FIFO when the buffer runs without a trigger
+(INDIO_BUFFER_SOFTWARE). The FIFO runs in header mode and raises the
+FIFO watermark interrupt on the configured INT pin; the interrupt
+thread reads the whole FIFO in one burst and pushes the frames.
+
+Frame timestamps sit on a grid whose period is estimated from the
+first and latest watermark interrupts and whose phase follows the
+interrupts slowly, so per-interrupt latency barely moves them. Frames
+the chip drops on overflow (reported in skip frames) keep their place
+on the grid, so they appear as gaps.
+
+With the data-ready trigger selected, the driver behaves as before.
+---
+ drivers/iio/imu/bmi160/bmi160.h      |  38 ++
+ drivers/iio/imu/bmi160/bmi160_core.c | 536 ++++++++++++++++++++++++++-
+ 2 files changed, 560 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/iio/imu/bmi160/bmi160.h b/drivers/iio/imu/bmi160/bmi160.h
+index 32c2ea2..c46069e 100644
+--- a/drivers/iio/imu/bmi160/bmi160.h
++++ b/drivers/iio/imu/bmi160/bmi160.h
+@@ -3,13 +3,51 @@
+ #define BMI160_H_
+ 
+ #include <linux/iio/iio.h>
++#include <linux/mutex.h>
+ #include <linux/regulator/consumer.h>
+ 
++#define BMI160_FIFO_SIZE	1024
++
+ struct bmi160_data {
+ 	struct regmap *regmap;
+ 	struct iio_trigger *trig;
+ 	struct regulator_bulk_data supplies[2];
+ 	struct iio_mount_matrix orientation;
++
++	/*
++	 * Hardware FIFO. The mutex serialises FIFO state between the
++	 * interrupt thread, buffer enable/disable and flushes from reads.
++	 */
++	struct mutex mutex;
++	/* INT_MAP bit that routes the FIFO watermark interrupt to our pin */
++	u8 int_map_fwm;
++	bool fifo_mode;
++	/* Watermark requested through the IIO buffer, in frames */
++	unsigned int watermark;
++	/* Bytes per FIFO frame (header included) while the FIFO runs */
++	unsigned int frame_size;
++	/* Watermark in effect while the FIFO runs, in frames */
++	unsigned int fifo_wm_frames;
++	/* Time of the last interrupt, taken in the hard IRQ handler */
++	s64 irq_timestamp;
++	/*
++	 * Frame timing: frames are numbered from the start of the FIFO run
++	 * (frames lost to overflow included), and each frame's timestamp is
++	 * placed on a grid of period_ns anchored at anchor_ts/anchor_idx.
++	 */
++	u64 frame_idx;
++	s64 nominal_period_ns;
++	s64 period_ns;
++	s64 anchor_ts;
++	u64 anchor_idx;
++	s64 first_ts;
++	u64 first_idx;
++	bool anchor_valid;
++	/* Last values seen per sensor, for frames that carry only one */
++	__le16 fifo_gyr[3];
++	__le16 fifo_acc[3];
++	u8 fifo_buf[BMI160_FIFO_SIZE];
++
+ 	/*
+ 	 * Ensure natural alignment for timestamp if present.
+ 	 * Max length needed: 2 * 3 channels + 4 bytes padding + 8 byte ts.
+diff --git a/drivers/iio/imu/bmi160/bmi160_core.c b/drivers/iio/imu/bmi160/bmi160_core.c
+index 495e8a7..0a67481 100644
+--- a/drivers/iio/imu/bmi160/bmi160_core.c
++++ b/drivers/iio/imu/bmi160/bmi160_core.c
+@@ -7,12 +7,14 @@
+  *
+  * IIO core driver for BMI160, with support for I2C/SPI busses
+  *
+- * TODO: magnetometer, hardware FIFO
++ * TODO: magnetometer
+  */
+ #include <linux/module.h>
+ #include <linux/regmap.h>
+ #include <linux/delay.h>
++#include <linux/interrupt.h>
+ #include <linux/irq.h>
++#include <linux/math64.h>
+ #include <linux/property.h>
+ #include <linux/regulator/consumer.h>
+ 
+@@ -31,6 +33,10 @@
+ 
+ #define BMI160_REG_PMU_STATUS	0x03
+ 
++#define BMI160_REG_FIFO_LENGTH		0x22
++#define BMI160_FIFO_LENGTH_MASK		GENMASK(10, 0)
++#define BMI160_REG_FIFO_DATA		0x24
++
+ /* X axis data low byte address, the rest can be obtained using axis offset */
+ #define BMI160_REG_DATA_MAGN_XOUT_L	0x04
+ #define BMI160_REG_DATA_GYRO_XOUT_L	0x0C
+@@ -64,10 +70,39 @@
+ #define BMI160_CMD_GYRO_PM_SUSPEND	0x14
+ #define BMI160_CMD_GYRO_PM_NORMAL	0x15
+ #define BMI160_CMD_GYRO_PM_FAST_STARTUP	0x17
++#define BMI160_CMD_FIFO_FLUSH		0xB0
+ #define BMI160_CMD_SOFTRESET		0xB6
+ 
++#define BMI160_REG_FIFO_DOWNS		0x45
++/* Store the filtered data (as in the data registers), not downsampled */
++#define BMI160_FIFO_DOWNS_FILTERED	(BIT(7) | BIT(3))
++#define BMI160_REG_FIFO_CONFIG_0	0x46	/* watermark, in 4-byte units */
++#define BMI160_REG_FIFO_CONFIG_1	0x47
++#define BMI160_FIFO_GYR_EN		BIT(7)
++#define BMI160_FIFO_ACC_EN		BIT(6)
++#define BMI160_FIFO_HEADER_EN		BIT(4)
++
++/* FIFO frame headers (header mode) */
++#define BMI160_FIFO_HDR_MODE_MASK	GENMASK(7, 6)
++#define BMI160_FIFO_HDR_MODE_REGULAR	0x80
++#define BMI160_FIFO_HDR_MODE_CONTROL	0x40
++#define BMI160_FIFO_HDR_PARM_MASK	GENMASK(5, 2)
++#define BMI160_FIFO_HDR_MAG		BIT(4)
++#define BMI160_FIFO_HDR_GYR		BIT(3)
++#define BMI160_FIFO_HDR_ACC		BIT(2)
++#define BMI160_FIFO_CTL_SKIP		0x00	/* + 1 byte: frames skipped */
++#define BMI160_FIFO_CTL_SENSORTIME	0x04	/* + 3 bytes */
++#define BMI160_FIFO_CTL_INPUT_CONFIG	0x08	/* + 1 byte */
++#define BMI160_FIFO_MAG_BYTES		8
++#define BMI160_FIFO_AXES_BYTES		6
++/* Watermark register maximum: 255 * 4 = 1020 bytes */
++#define BMI160_FIFO_WM_MAX_BYTES	1020
++/* Largest watermark in frames, for accel-only frames (header + 6 bytes) */
++#define BMI160_FIFO_WM_MAX_FRAMES	145
++
+ #define BMI160_REG_INT_EN		0x51
+ #define BMI160_DRDY_INT_EN		BIT(4)
++#define BMI160_FWM_INT_EN		BIT(6)
+ 
+ #define BMI160_REG_INT_OUT_CTRL		0x53
+ #define BMI160_INT_OUT_CTRL_MASK	0x0f
+@@ -86,6 +121,8 @@
+ #define BMI160_REG_INT_MAP		0x56
+ #define BMI160_INT1_MAP_DRDY_EN		0x80
+ #define BMI160_INT2_MAP_DRDY_EN		0x08
++#define BMI160_INT1_MAP_FWM		BIT(6)
++#define BMI160_INT2_MAP_FWM		BIT(2)
+ 
+ #define BMI160_REG_DUMMY		0x7F
+ 
+@@ -523,11 +560,6 @@ static const struct attribute_group bmi160_attrs_group = {
+ 	.attrs = bmi160_attrs,
+ };
+ 
+-static const struct iio_info bmi160_info = {
+-	.read_raw = bmi160_read_raw,
+-	.write_raw = bmi160_write_raw,
+-	.attrs = &bmi160_attrs_group,
+-};
+ 
+ static int bmi160_write_conf_reg(struct regmap *regmap, unsigned int reg,
+ 				 unsigned int mask, unsigned int bits,
+@@ -555,6 +587,437 @@ static int bmi160_write_conf_reg(struct regmap *regmap, unsigned int reg,
+ 	return 0;
+ }
+ 
++/*
++ * Hardware FIFO
++ *
++ * Buffered capture runs in one of two modes. With the device's data-ready
++ * trigger, each sample raises an interrupt and is read register by register
++ * (bmi160_trigger_handler). With no trigger, the buffer runs in software mode
++ * and the driver uses the BMI160's 1 KB FIFO instead: the chip stores frames
++ * and raises the FIFO watermark interrupt once the watermark is reached; the
++ * interrupt thread then reads the whole FIFO in one burst.
++ *
++ * The FIFO runs in header mode, so each frame starts with a header byte and
++ * the chip reports frames it had to drop on overflow with a skip frame.
++ */
++
++static int bmi160_write_wait(struct bmi160_data *data, unsigned int reg,
++			     unsigned int val)
++{
++	int ret;
++
++	ret = regmap_write(data->regmap, reg, val);
++	if (ret)
++		return ret;
++
++	/* See bmi160_write_conf_reg(): writes need a short gap */
++	usleep_range(BMI160_NORMAL_WRITE_USLEEP,
++		     BMI160_NORMAL_WRITE_USLEEP + 1000);
++
++	return 0;
++}
++
++/*
++ * Frame timestamps. The interrupt fires when the FIFO holds fifo_wm_frames
++ * frames, so the interrupt time is (minus interrupt latency) the arrival time
++ * of frame number frame_idx + fifo_wm_frames - 1. The sample period is
++ * estimated from the first and the latest interrupt, which converges on the
++ * sensor's own clock; the grid's phase follows the interrupts slowly, so the
++ * latency of a single interrupt barely moves it. Frames lost to overflow
++ * keep their numbers, so they show up as gaps.
++ */
++static void bmi160_fifo_update_timing(struct bmi160_data *data, s64 ts,
++				      u64 idx)
++{
++	s64 predicted, err, period;
++
++	if (!data->anchor_valid) {
++		data->first_ts = ts;
++		data->first_idx = idx;
++		data->anchor_ts = ts;
++		data->anchor_idx = idx;
++		data->anchor_valid = true;
++		return;
++	}
++
++	if (idx <= data->anchor_idx)
++		return;
++
++	if (idx > data->first_idx && ts > data->first_ts) {
++		period = div64_s64(ts - data->first_ts, idx - data->first_idx);
++		/* Ignore estimates more than 10% off nominal */
++		if (abs(period - data->nominal_period_ns) <=
++		    data->nominal_period_ns / 10)
++			data->period_ns = period;
++	}
++
++	predicted = data->anchor_ts +
++		    (s64)(idx - data->anchor_idx) * data->period_ns;
++	err = ts - predicted;
++	/* Far off (more than 10 periods): start the grid again from here */
++	if (abs(err) > 10 * data->nominal_period_ns)
++		data->anchor_ts = ts;
++	else
++		data->anchor_ts = predicted + div64_s64(err, 8);
++	data->anchor_idx = idx;
++}
++
++static s64 bmi160_fifo_frame_ts(struct bmi160_data *data, u64 idx)
++{
++	return data->anchor_ts +
++	       ((s64)idx - (s64)data->anchor_idx) * data->period_ns;
++}
++
++static void bmi160_fifo_push(struct iio_dev *indio_dev, s64 ts)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++	int i, j = 0;
++
++	iio_for_each_active_channel(indio_dev, i) {
++		if (i >= BMI160_SCAN_GYRO_X && i <= BMI160_SCAN_GYRO_Z)
++			data->buf[j++] = data->fifo_gyr[i - BMI160_SCAN_GYRO_X];
++		else if (i >= BMI160_SCAN_ACCEL_X && i <= BMI160_SCAN_ACCEL_Z)
++			data->buf[j++] = data->fifo_acc[i - BMI160_SCAN_ACCEL_X];
++	}
++
++	iio_push_to_buffers_with_timestamp(indio_dev, data->buf, ts);
++}
++
++static int bmi160_fifo_level(struct bmi160_data *data, unsigned int *len)
++{
++	__le16 val;
++	int ret;
++
++	ret = regmap_bulk_read(data->regmap, BMI160_REG_FIFO_LENGTH, &val,
++			       sizeof(val));
++	if (ret)
++		return ret;
++
++	*len = min_t(unsigned int,
++		     le16_to_cpu(val) & BMI160_FIFO_LENGTH_MASK,
++		     BMI160_FIFO_SIZE);
++
++	return 0;
++}
++
++/*
++ * Read everything in the FIFO in one burst and push the frames to the
++ * buffers. Called with data->mutex held. Returns the number of frames pushed.
++ */
++static int bmi160_fifo_flush_locked(struct iio_dev *indio_dev, bool irq)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++	struct device *dev = regmap_get_device(data->regmap);
++	unsigned int len, pos = 0, need, skipped;
++	int ret, pushed = 0;
++	u8 hdr, parm;
++
++	if (!data->fifo_mode)
++		return 0;
++
++	if (irq)
++		bmi160_fifo_update_timing(data, data->irq_timestamp,
++					  data->frame_idx +
++					  data->fifo_wm_frames - 1);
++
++	ret = bmi160_fifo_level(data, &len);
++	if (ret)
++		return ret;
++	if (!len)
++		return 0;
++
++	/* Flushed before the first interrupt: anchor on the time now */
++	if (!irq && !data->anchor_valid && len >= data->frame_size)
++		bmi160_fifo_update_timing(data, iio_get_time_ns(indio_dev),
++					  data->frame_idx +
++					  len / data->frame_size - 1);
++
++	/* FIFO_DATA does not auto-increment: read it as one burst */
++	ret = regmap_noinc_read(data->regmap, BMI160_REG_FIFO_DATA,
++				data->fifo_buf, len);
++	if (ret) {
++		dev_err(dev, "Error reading FIFO: %d\n", ret);
++		return ret;
++	}
++
++	while (pos < len) {
++		hdr = data->fifo_buf[pos++];
++		parm = hdr & BMI160_FIFO_HDR_PARM_MASK;
++
++		switch (hdr & BMI160_FIFO_HDR_MODE_MASK) {
++		case BMI160_FIFO_HDR_MODE_REGULAR:
++			need = 0;
++			if (parm & BMI160_FIFO_HDR_MAG)
++				need += BMI160_FIFO_MAG_BYTES;
++			if (parm & BMI160_FIFO_HDR_GYR)
++				need += BMI160_FIFO_AXES_BYTES;
++			if (parm & BMI160_FIFO_HDR_ACC)
++				need += BMI160_FIFO_AXES_BYTES;
++			/* No sensor bits: read past the end (0x80) */
++			if (!need || pos + need > len)
++				return pushed;
++
++			if (parm & BMI160_FIFO_HDR_MAG)
++				pos += BMI160_FIFO_MAG_BYTES;
++			if (parm & BMI160_FIFO_HDR_GYR) {
++				memcpy(data->fifo_gyr, &data->fifo_buf[pos],
++				       BMI160_FIFO_AXES_BYTES);
++				pos += BMI160_FIFO_AXES_BYTES;
++			}
++			if (parm & BMI160_FIFO_HDR_ACC) {
++				memcpy(data->fifo_acc, &data->fifo_buf[pos],
++				       BMI160_FIFO_AXES_BYTES);
++				pos += BMI160_FIFO_AXES_BYTES;
++			}
++
++			bmi160_fifo_push(indio_dev,
++					 bmi160_fifo_frame_ts(data,
++							      data->frame_idx));
++			data->frame_idx++;
++			pushed++;
++			break;
++
++		case BMI160_FIFO_HDR_MODE_CONTROL:
++			switch (parm) {
++			case BMI160_FIFO_CTL_SKIP:
++				if (pos >= len)
++					return pushed;
++				skipped = data->fifo_buf[pos++];
++				data->frame_idx += skipped;
++				dev_warn_ratelimited(dev,
++					"FIFO overflow: %u frames lost\n",
++					skipped);
++				break;
++			case BMI160_FIFO_CTL_SENSORTIME:
++				pos += 3;
++				break;
++			case BMI160_FIFO_CTL_INPUT_CONFIG:
++				pos += 1;
++				break;
++			default:
++				return pushed;
++			}
++			break;
++
++		default:
++			return pushed;
++		}
++	}
++
++	return pushed;
++}
++
++static int bmi160_fifo_start(struct iio_dev *indio_dev)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++	enum bmi160_sensor_type t;
++	unsigned int frame_size = 1, wm, wm_reg;
++	bool acc = false, gyr = false;
++	int i, odr, uodr, ret;
++	u8 config = BMI160_FIFO_HEADER_EN;
++	u64 hz_u;
++
++	if (!data->int_map_fwm)
++		return -ENODEV;
++
++	iio_for_each_active_channel(indio_dev, i) {
++		if (i >= BMI160_SCAN_GYRO_X && i <= BMI160_SCAN_GYRO_Z)
++			gyr = true;
++		else if (i >= BMI160_SCAN_ACCEL_X && i <= BMI160_SCAN_ACCEL_Z)
++			acc = true;
++	}
++	if (!acc && !gyr)
++		return -EINVAL;
++	if (gyr) {
++		frame_size += BMI160_FIFO_AXES_BYTES;
++		config |= BMI160_FIFO_GYR_EN;
++	}
++	if (acc) {
++		frame_size += BMI160_FIFO_AXES_BYTES;
++		config |= BMI160_FIFO_ACC_EN;
++	}
++
++	/* The frame period follows the accel ODR, or the gyro's if alone */
++	t = acc ? BMI160_ACCEL : BMI160_GYRO;
++	ret = bmi160_get_odr(data, t, &odr, &uodr);
++	if (ret)
++		return ret;
++	hz_u = (u64)odr * 1000000 + uodr;
++	if (!hz_u)
++		return -EINVAL;
++	data->nominal_period_ns = div64_u64(1000000000ULL * 1000000ULL, hz_u);
++	data->period_ns = data->nominal_period_ns;
++
++	/*
++	 * The watermark register counts 4-byte units. Round down so the
++	 * interrupt comes at, not after, the requested number of frames.
++	 */
++	wm = clamp(data->watermark, 1U, BMI160_FIFO_WM_MAX_BYTES / frame_size);
++	wm_reg = max(wm * frame_size / 4, 1U);
++	data->fifo_wm_frames = DIV_ROUND_UP(wm_reg * 4, frame_size);
++	data->frame_size = frame_size;
++
++	data->frame_idx = 0;
++	data->anchor_valid = false;
++	memset(data->fifo_gyr, 0, sizeof(data->fifo_gyr));
++	memset(data->fifo_acc, 0, sizeof(data->fifo_acc));
++
++	ret = bmi160_write_wait(data, BMI160_REG_FIFO_CONFIG_1, 0);
++	if (ret)
++		return ret;
++	ret = bmi160_write_wait(data, BMI160_REG_CMD, BMI160_CMD_FIFO_FLUSH);
++	if (ret)
++		return ret;
++	ret = bmi160_write_wait(data, BMI160_REG_FIFO_DOWNS,
++				BMI160_FIFO_DOWNS_FILTERED);
++	if (ret)
++		return ret;
++	ret = bmi160_write_wait(data, BMI160_REG_FIFO_CONFIG_0, wm_reg);
++	if (ret)
++		return ret;
++	ret = bmi160_write_conf_reg(data->regmap, BMI160_REG_INT_MAP,
++				    data->int_map_fwm, data->int_map_fwm,
++				    BMI160_NORMAL_WRITE_USLEEP);
++	if (ret)
++		return ret;
++	ret = bmi160_write_wait(data, BMI160_REG_FIFO_CONFIG_1, config);
++	if (ret)
++		return ret;
++
++	WRITE_ONCE(data->fifo_mode, true);
++
++	ret = bmi160_write_conf_reg(data->regmap, BMI160_REG_INT_EN,
++				    BMI160_FWM_INT_EN, BMI160_FWM_INT_EN,
++				    BMI160_NORMAL_WRITE_USLEEP);
++	if (ret) {
++		WRITE_ONCE(data->fifo_mode, false);
++		bmi160_write_wait(data, BMI160_REG_FIFO_CONFIG_1, 0);
++	}
++
++	return ret;
++}
++
++static void bmi160_fifo_stop(struct iio_dev *indio_dev)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	bmi160_write_conf_reg(data->regmap, BMI160_REG_INT_EN,
++			      BMI160_FWM_INT_EN, 0,
++			      BMI160_NORMAL_WRITE_USLEEP);
++	/* Hand over what is still in the FIFO */
++	bmi160_fifo_flush_locked(indio_dev, false);
++	WRITE_ONCE(data->fifo_mode, false);
++	bmi160_write_wait(data, BMI160_REG_FIFO_CONFIG_1, 0);
++	bmi160_write_wait(data, BMI160_REG_CMD, BMI160_CMD_FIFO_FLUSH);
++	bmi160_write_conf_reg(data->regmap, BMI160_REG_INT_MAP,
++			      data->int_map_fwm, 0,
++			      BMI160_NORMAL_WRITE_USLEEP);
++}
++
++static int bmi160_buffer_postenable(struct iio_dev *indio_dev)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++	int ret;
++
++	if (iio_device_get_current_mode(indio_dev) != INDIO_BUFFER_SOFTWARE)
++		return 0;
++
++	mutex_lock(&data->mutex);
++	ret = bmi160_fifo_start(indio_dev);
++	mutex_unlock(&data->mutex);
++
++	return ret;
++}
++
++static int bmi160_buffer_predisable(struct iio_dev *indio_dev)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	if (iio_device_get_current_mode(indio_dev) != INDIO_BUFFER_SOFTWARE)
++		return 0;
++
++	mutex_lock(&data->mutex);
++	if (data->fifo_mode)
++		bmi160_fifo_stop(indio_dev);
++	mutex_unlock(&data->mutex);
++
++	return 0;
++}
++
++static const struct iio_buffer_setup_ops bmi160_buffer_ops = {
++	.postenable = bmi160_buffer_postenable,
++	.predisable = bmi160_buffer_predisable,
++};
++
++static int bmi160_set_watermark(struct iio_dev *indio_dev, unsigned int val)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	mutex_lock(&data->mutex);
++	data->watermark = clamp(val, 1U, (unsigned int)BMI160_FIFO_WM_MAX_FRAMES);
++	mutex_unlock(&data->mutex);
++
++	return 0;
++}
++
++static int bmi160_fifo_flush(struct iio_dev *indio_dev, unsigned int count)
++{
++	struct bmi160_data *data = iio_priv(indio_dev);
++	int ret;
++
++	mutex_lock(&data->mutex);
++	ret = bmi160_fifo_flush_locked(indio_dev, false);
++	mutex_unlock(&data->mutex);
++
++	return ret;
++}
++
++static ssize_t bmi160_get_fifo_watermark(struct device *dev,
++					 struct device_attribute *attr,
++					 char *buf)
++{
++	struct bmi160_data *data = iio_priv(dev_to_iio_dev(dev));
++	unsigned int wm;
++
++	mutex_lock(&data->mutex);
++	wm = data->fifo_mode ? data->fifo_wm_frames : data->watermark;
++	mutex_unlock(&data->mutex);
++
++	return sysfs_emit(buf, "%u\n", wm);
++}
++
++static ssize_t bmi160_get_fifo_state(struct device *dev,
++				     struct device_attribute *attr,
++				     char *buf)
++{
++	struct bmi160_data *data = iio_priv(dev_to_iio_dev(dev));
++
++	return sysfs_emit(buf, "%d\n", READ_ONCE(data->fifo_mode));
++}
++
++IIO_STATIC_CONST_DEVICE_ATTR(hwfifo_watermark_min, "1");
++IIO_STATIC_CONST_DEVICE_ATTR(hwfifo_watermark_max,
++			     __stringify(BMI160_FIFO_WM_MAX_FRAMES));
++static IIO_DEVICE_ATTR(hwfifo_enabled, 0444, bmi160_get_fifo_state, NULL, 0);
++static IIO_DEVICE_ATTR(hwfifo_watermark, 0444, bmi160_get_fifo_watermark,
++		       NULL, 0);
++
++static const struct iio_dev_attr *bmi160_fifo_attributes[] = {
++	&iio_dev_attr_hwfifo_watermark_min,
++	&iio_dev_attr_hwfifo_watermark_max,
++	&iio_dev_attr_hwfifo_watermark,
++	&iio_dev_attr_hwfifo_enabled,
++	NULL
++};
++
++static const struct iio_info bmi160_info = {
++	.read_raw = bmi160_read_raw,
++	.write_raw = bmi160_write_raw,
++	.attrs = &bmi160_attrs_group,
++	.hwfifo_set_watermark = bmi160_set_watermark,
++	.hwfifo_flush_to_buffer = bmi160_fifo_flush,
++};
++
+ static int bmi160_config_pin(struct regmap *regmap, enum bmi160_int_pin pin,
+ 			     bool open_drain, u8 irq_mask,
+ 			     unsigned long write_usleep)
+@@ -690,6 +1153,7 @@ static int bmi160_config_device_irq(struct iio_dev *indio_dev, int irq_type,
+ static int bmi160_setup_irq(struct iio_dev *indio_dev, int irq,
+ 			    enum bmi160_int_pin pin)
+ {
++	struct bmi160_data *data = iio_priv(indio_dev);
+ 	struct irq_data *desc;
+ 	u32 irq_type;
+ 	int ret;
+@@ -706,7 +1170,14 @@ static int bmi160_setup_irq(struct iio_dev *indio_dev, int irq,
+ 	if (ret)
+ 		return ret;
+ 
+-	return bmi160_probe_trigger(indio_dev, irq, irq_type);
++	ret = bmi160_probe_trigger(indio_dev, irq, irq_type);
++	if (ret)
++		return ret;
++
++	data->int_map_fwm = pin == BMI160_PIN_INT1 ? BMI160_INT1_MAP_FWM :
++						     BMI160_INT2_MAP_FWM;
++
++	return 0;
+ }
+ 
+ static int bmi160_check_chip_id(const u8 chip_id)
+@@ -788,6 +1259,33 @@ static const struct iio_trigger_ops bmi160_trigger_ops = {
+ 	.set_trigger_state = &bmi160_data_rdy_trigger_set_state,
+ };
+ 
++static irqreturn_t bmi160_irq_handler(int irq, void *p)
++{
++	struct iio_dev *indio_dev = p;
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	data->irq_timestamp = iio_get_time_ns(indio_dev);
++
++	if (READ_ONCE(data->fifo_mode))
++		return IRQ_WAKE_THREAD;
++
++	iio_trigger_poll(data->trig);
++
++	return IRQ_HANDLED;
++}
++
++static irqreturn_t bmi160_irq_thread(int irq, void *p)
++{
++	struct iio_dev *indio_dev = p;
++	struct bmi160_data *data = iio_priv(indio_dev);
++
++	mutex_lock(&data->mutex);
++	bmi160_fifo_flush_locked(indio_dev, true);
++	mutex_unlock(&data->mutex);
++
++	return IRQ_HANDLED;
++}
++
+ int bmi160_probe_trigger(struct iio_dev *indio_dev, int irq, u32 irq_type)
+ {
+ 	struct bmi160_data *data = iio_priv(indio_dev);
+@@ -800,9 +1298,13 @@ int bmi160_probe_trigger(struct iio_dev *indio_dev, int irq, u32 irq_type)
+ 	if (data->trig == NULL)
+ 		return -ENOMEM;
+ 
+-	ret = devm_request_irq(&indio_dev->dev, irq,
+-			       &iio_trigger_generic_data_rdy_poll,
+-			       irq_type, "bmi160", data->trig);
++	/*
++	 * One interrupt line serves both modes: data ready polls the trigger
++	 * from the hard handler, the FIFO watermark wakes the thread.
++	 */
++	ret = devm_request_threaded_irq(&indio_dev->dev, irq,
++					bmi160_irq_handler, bmi160_irq_thread,
++					irq_type, "bmi160", indio_dev);
+ 	if (ret)
+ 		return ret;
+ 
+@@ -850,6 +1352,8 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
+ 	data = iio_priv(indio_dev);
+ 	dev_set_drvdata(dev, indio_dev);
+ 	data->regmap = regmap;
++	mutex_init(&data->mutex);
++	data->watermark = 1;
+ 
+ 	data->supplies[0].supply = "vdd";
+ 	data->supplies[1].supply = "vddio";
+@@ -876,12 +1380,16 @@ int bmi160_core_probe(struct device *dev, struct regmap *regmap,
+ 	indio_dev->channels = bmi160_channels;
+ 	indio_dev->num_channels = ARRAY_SIZE(bmi160_channels);
+ 	indio_dev->name = name;
+-	indio_dev->modes = INDIO_DIRECT_MODE;
++	/* Software buffer mode (no trigger) uses the hardware FIFO */
++	indio_dev->modes = INDIO_DIRECT_MODE | INDIO_BUFFER_SOFTWARE;
+ 	indio_dev->info = &bmi160_info;
+ 
+-	ret = devm_iio_triggered_buffer_setup(dev, indio_dev,
+-					      iio_pollfunc_store_time,
+-					      bmi160_trigger_handler, NULL);
++	ret = devm_iio_triggered_buffer_setup_ext(dev, indio_dev,
++						  iio_pollfunc_store_time,
++						  bmi160_trigger_handler,
++						  IIO_BUFFER_DIRECTION_IN,
++						  &bmi160_buffer_ops,
++						  bmi160_fifo_attributes);
+ 	if (ret)
+ 		return ret;
+ 
+-- 
+2.56.0
+

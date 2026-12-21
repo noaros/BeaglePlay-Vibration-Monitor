@@ -124,7 +124,7 @@ def main():
     ap.add_argument('--scale', choices=['db', 'sd'], default='db')
     ap.add_argument('--normals', choices=['all', 'paired'], default='all',
                     help='paired: only the normal recordings made with the '
-                         'blocked ones, same mount (S53)')
+                         'blocked ones, same session (S53)')
     args = ap.parse_args()
     STAT = np.median if args.stat == 'median' else np.mean
     FMIN = args.fmin

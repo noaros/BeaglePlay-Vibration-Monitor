@@ -261,6 +261,13 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Every order 1×–16× is present; 3× (149.7 Hz, mostly Z) is the second strongest.
   - Three more lines at about 520, 620 and 770 Hz are orders above Nyquist folded back (→ P24).
 
+- **S47.** First fault recording: `blocked-partial`, 30 s, 0 overflows, md5 matching. The intake face partly covered with taped plastic (not the full card planned in S43); recorded about 20 s after the cover went on, fan running throughout. Plot: [spectrum, partly blocked](docs/images/spectrum-blocked-partial.png). Compared with `fan-on-2`, order by order at each recording's own speed:
+  - Speed rose 3.3%, from 49.9 to 51.5 Hz (3,091 rpm), steady over the 30 s. Expected for an axial fan: less air moved means less load on the motor.
+  - 2× rotation rose about 30× in power (mostly X), 3× about 3.7×, 5× and 6× about 4–6×. 1× fell slightly (0.72×), and blade-pass (11×) fell to 0.6×.
+  - The broadband hump at about 300–420 Hz in `fan-on-2` is gone (floor in 300–520 Hz down about 20%); likely airflow noise, which drops with less flow (not checked).
+  - RMS 0.19 / 0.20 / 0.30 m/s² on X / Y / Z, against 0.13 / 0.24 / 0.35 normal: total about the same, so the overall level alone would not show this fault.
+  - Caveat: one recording of each state, and taping the cover on touched the fan in its clamp, which can itself change the low orders (2× and 3× especially). The speed rise is the change least likely to come from handling. Repeat recordings are needed before reading much into the order changes.
+
 ### Problems
 
 - **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
@@ -271,7 +278,6 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Record the blocked-intake fault (card taped over the intake face) at steady speed and compare it with `fan-on-2`: rotation speed, blade-pass and the broadband level.
-- Then more recordings of each state (fan off, normal, blocked), several minutes apart, to see how much the normal state varies on its own.
+- Separate the fault from handling: remove the cover without moving the fan and record normal again; then several recordings of each state (normal, partly blocked), with and without touching the fan in between, to see how much each feature varies on its own.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

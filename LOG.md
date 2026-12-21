@@ -330,6 +330,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Blade-pass also separates them (normal 820–960, blocked 1,300–3,300), with a smaller margin and more spread on the blocked side.
   - Speed and 2× do not: both overlap between the states.
   - These are all from one session, one block and one mount, so the threshold is not yet tested against other days, temperatures or a different amount of blocking.
+  - The room's HVAC was running during this pair (`s2-blocked-3` and `s2-normal-3`), and not during the earlier ones. Checked for its effect: no new lines that aren't fan orders, and the noise levels in every band from 1 to 809 Hz match the earlier recordings of the same state (1–40 Hz, where a blower or building vibration would show, unchanged). The one difference: in `s2-normal-3` the fan speed wandered over 50.26–50.76 Hz in 2 s steps, against 0.1–0.25 Hz in the other series 2 recordings, which smears the orders a little. A draft from the vents changing the fan's load would do that; not confirmed. The 300–420 Hz noise level was unaffected (108, inside the normal range).
 
 ### Problems
 

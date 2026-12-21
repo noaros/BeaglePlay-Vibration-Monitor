@@ -249,101 +249,54 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - `tools/serial_put.py` copied `record.sh` intact (md5 on the board matches `expand -t 4` of the repo file). Root's home on this image is `/home/root`, not `/root`, so the first copy to `/root/record.sh` failed; copying to a relative path works.
   - `record.sh 10 test`: 16,000 samples, 0 FIFO overflows. `tools/serial_fetch.py` brought the 96,000 bytes over in 39 s, md5 matching. Values look right: gravity on −Y now that the fan stands upright (|g| = 9.28 m/s²), noise about 0.04 m/s² RMS per axis.
   - Fetch speed is about 4 minutes per recorded minute (30 s recordings take 116 s), not the 2.5 estimated; the note in `serial_fetch.py` is corrected.
-- **S45.** First fan recordings, 30 s each, all with 0 overflows and matching md5 (in `data/rec/`, with a `.txt` each):
-  - `fan-off`: fan still, the reference.
-  - `fan-on`: started right after switching the fan on. The fan was still speeding up: rotation rose steadily from 41.5 to 45.4 Hz over the 30 s, which smears every order (blade-pass swept about 456–499 Hz). Kept, but not usable as the normal state.
-  - `fan-on-2`: about 3 minutes after switch-on, at steady speed. RMS 0.13 / 0.24 / 0.35 m/s² on X / Y / Z (fan off: about 0.04).
-  - For later recordings: wait a few minutes after switching the fan on before recording.
-- **S46.** Spectrum of `fan-on-2` against `fan-off`, with the new `tools/spectrum.py` (Welch, 16,384-point Hann, 75% overlap, at the measured 1617.8 Hz; prints the rotation per 2 s and every order of it; plots with `--png`). Plot: [spectrum, fan on](docs/images/spectrum-fan-on.png).
-  - Rotation: 49.9 Hz (2,993 rpm), steady to the 0.13 Hz resolution of the 2 s windows. It is by far the strongest line (about 130,000× the fan-off level), 65% on Z, which is normal to the breadboard and so along the fan's axis (the once-per-turn force from imbalance would be expected mostly radial, on X and Y; the rocking of the clamped frame may explain Z, not checked).
-  - Not mains: the fan runs on DC from its USB charger, and the spin-up in `fan-on` sweeps through 41–45 Hz, so the line follows the fan.
-  - Blade-pass (11×): 548.9 Hz, about 100× the fan-off level, 78% on Y. Clear, but weaker than most lower orders.
-  - Every order 1×–16× is present; 3× (149.7 Hz, mostly Z) is the second strongest.
-  - Three more lines at about 520, 620 and 770 Hz are orders above Nyquist folded back (→ P24).
+- **S45.** First fan recordings and the first spectrum, with `tools/spectrum.py` (Welch, 16,384-point Hann, 75% overlap, at the measured 1617.8 Hz; prints the rotation per 2 s and the power at every order of it; plots with `--png`). 30 s each, 0 overflows, md5 matching. Of these only `fan-off` is kept (`data/rec/`), as the fan-still reference; the fan-on recordings were from the setup trials and are removed (S46). What still stands:
+  - Rotation is about 50 Hz (3,000 rpm), by far the strongest line. Not mains: the fan runs on DC from its USB charger, and a recording started right after switch-on caught the rotation line sweeping up from 41.5 to 45.4 Hz as the fan spun up.
+  - So wait a few minutes after switching the fan on before recording; later recordings wait at least 20 s after any change to the block.
+  - Every order 1×–16× is present. Blade-pass (11×, about 550 Hz) is clear but weaker than most lower orders.
+  - Lines at about 520, 620 and 770 Hz are orders above Nyquist folded back (→ P24).
+- **S46.** Setup trials: normal and partly blocked recordings (intake partly covered with taped plastic) with the first mount, the fan in a spring clamp that shifted whenever the cover went on or off. The recordings are removed; what they showed led to the rework in S47:
+  - The order amplitudes and the overall RMS followed how the fan sat in the clamp, not the block: between two normal recordings with only the clamp shifted, 1× changed 18× and 2× over 100×.
+  - So the mount must not change between recordings, and the block must go on and off without touching the fan.
+- **S47.** Reworked the setup so the clamp stays put and the block goes on and off without moving the fan; no blade contact. Started the fan recordings again from scratch as series 2 (`data/rec/s2-*`), in pairs: partly blocked, then normal, 30 s each, recorded about 20 s after the change, 0 overflows, md5 matching. First pair: `s2-blocked-1`, `s2-normal-1`. Plot: [spectrum, series 2 blocked against normal](docs/images/spectrum-s2-blocked-1.png).
+  - The mount held: 1× power 2.7e5 normal against 2.6e5 blocked, RMS close (0.11 / 0.09 / 0.15 against 0.12 / 0.11 / 0.17 m/s² on X / Y / Z).
+  - In this blocked recording only: a peak at 28.3 Hz (about 0.56× rotation, not an order, 96% on Y) and a broad hump at 105–130 Hz. A line at a fixed fraction of rotation is what rotating stall in a throttled axial fan looks like; not confirmed, and it did not come back (S48).
+- **S48.** Second pair, `s2-blocked-2`, `s2-normal-2`, same conditions. The 28 Hz peak and the 105–130 Hz hump did not come back, so they are not a reliable sign of the block. The changes that held in both pairs: the broadband noise at 300–420 Hz drops with the block, and blade-pass rises. Plot of the noise levels with the peaks smoothed out: [series 2 noise](docs/images/noise-s2.png). The likely reading: the 300–420 Hz noise is airflow noise from the blades, and less air through the fan means less of it.
+- **S49.** Third pair, `s2-blocked-3`, `s2-normal-3`, same conditions. The room's HVAC was running during this pair, not the earlier ones. All six series 2 recordings (noise is the median PSD over 300–420 Hz, x+y+z, per 5 s window, as `tools/detect.py` computes it in S50):
 
-- **S47.** First fault recording: `blocked-partial`, 30 s, 0 overflows, md5 matching. The intake face partly covered with taped plastic (not the full card planned in S43); recorded about 20 s after the cover went on, fan running throughout. Plot: [spectrum, partly blocked](docs/images/spectrum-blocked-partial.png). Compared with `fan-on-2`, order by order at each recording's own speed:
-  - Speed rose 3.3%, from 49.9 to 51.5 Hz (3,091 rpm), steady over the 30 s. Expected for an axial fan: less air moved means less load on the motor.
-  - 2× rotation rose about 30× in power (mostly X), 3× about 3.7×, 5× and 6× about 4–6×. 1× fell slightly (0.72×), and blade-pass (11×) fell to 0.6×.
-  - The broadband hump at about 300–420 Hz in `fan-on-2` is gone (floor in 300–520 Hz down about 20%); likely airflow noise, which drops with less flow (not checked).
-  - RMS 0.19 / 0.20 / 0.30 m/s² on X / Y / Z, against 0.13 / 0.24 / 0.35 normal: total about the same, so the overall level alone would not show this fault.
-  - Caveat: one recording of each state, and taping the cover on touched the fan in its clamp, which can itself change the low orders (2× and 3× especially). The speed rise is the change least likely to come from handling. Repeat recordings are needed before reading much into the order changes.
+    | Recording | Rotation (Hz) | Noise 300–420 Hz per 5 s, 1e-5 (m/s²)²/Hz | Blade-pass (11×) power | 2× power |
+    |---|---|---|---|---|
+    | `s2-normal-1` | 50.20 | 2.05–2.32 | 820 | 4.2e4 |
+    | `s2-normal-2` | 50.38 | 2.15–2.43 | 870 | 1.7e5 |
+    | `s2-normal-3` | 50.63 | 2.01–2.43 | 960 | 3.3e5 |
+    | `s2-blocked-1` | 49.88 | 1.16–1.32 | 2,800 | 2.4e4 |
+    | `s2-blocked-2` | 50.51 | 1.28–1.37 | 1,300 | 3.3e5 |
+    | `s2-blocked-3` | 50.38 | 1.28–1.44 | 3,300 | 1.1e6 |
 
-- **S48.** Recorded normal again, `fan-on-3`, 30 s, 0 overflows, md5 matching: cover removed, intake open. The clamp had been reseated while trying out the cover, so this is normal after a change of mounting, which is what it tests. Compared with `fan-on-2` (normal before) and `blocked-partial` (S47):
-  - Speed: 50.5 Hz, wandering 50.3–50.6 within the 30 s, against 49.9 Hz steady in `fan-on-2`. So normal speed itself varies by about 1%; the blocked 51.5 Hz is still above both, by 2% over `fan-on-3`.
-  - Orders vary a lot between the two normal recordings: 2× is 8× stronger after the reseat, 6× and 10× about 3.5×, blade-pass 0.46×. Most of the blocked/normal ratios from S47 (1.5–4×) are inside this normal-to-normal spread, so they don't show the fault on their own. 2× is the most mounting-sensitive.
-  - Broadband floor at 300–420 Hz: 90 and 108 normal, 57 blocked. Consistent so far, with only one blocked recording.
-  - RMS 0.18 / 0.28 / 0.41 m/s² on X / Y / Z, higher than `fan-on-2`: also moves with mounting.
-  - So far: the speed and the 300–420 Hz broadband level separate partly blocked from normal; the order amplitudes mostly track how the fan sits in its clamp. A mount that stays the same (no reseating between recordings) matters as much as the fault itself.
-
-- **S49.** Started a new series of fan recordings, normal → partly blocked → normal, using `fan-on-3` (S48) as its first normal. Each recording 30 s, about 20 s after the change, 0 overflows, md5 matching:
-  - `blocked-2`: intake partly covered with taped plastic again.
-  - `fan-on-4`: cover removed. Taking the cover off shifted the clamp a little.
-  - All five steady recordings so far (rotation is the median of 2 s windows, its range in brackets; noise level is the median spectrum level in the band, x+y+z):
-
-    | Recording | State | Rotation (Hz) | Noise 300–420 Hz | 1× power | 2× power |
-    |---|---|---|---|---|---|
-    | `fan-on-2` | normal | 49.88 (49.88–50.01) | 90 | 4.0e6 | 2.6e4 |
-    | `blocked-partial` | partly blocked | 51.51 (51.51) | 57 | 2.9e6 | 7.9e5 |
-    | `fan-on-3` | normal | 50.51 (50.26–50.63) | 108 | 5.2e6 | 2.1e5 |
-    | `blocked-2` | partly blocked | 52.38 (52.26–52.38) | 93 | 3.3e6 | 6.3e3 |
-    | `fan-on-4` | normal | 50.38 (50.26–50.51) | 77 | 2.8e5 | 2.3e5 |
-
-  - Speed is the one feature that holds: normal stayed within 49.9–50.6 Hz over about 45 minutes, partly blocked was 51.5 and 52.4 Hz (how much it rises likely depends on how much of the intake is covered). The gap between the fastest normal and slowest blocked window is about 0.9 Hz, 1.7%.
-  - The 300–420 Hz noise level does not hold up: `blocked-2` (93) is inside the normal range (77–108).
-  - Order amplitudes follow the mounting, not the fault: 1× fell 18× between `fan-on-3` and `fan-on-4` with only the clamp shifting; 2× swung over 100× across recordings in no pattern with the state. RMS likewise.
-  - So with this mount, a fault detector can rely on rotation speed only. Speed alone cannot tell a blocked intake from other things that change speed (supply voltage, temperature, wear), and that is not tested.
-
-- **S50.** Series 2, the redone fan recordings with the reworked setup: `s2-blocked-1` (intake partly blocked, no blade contact), then `s2-normal-1` (block removed, clamp not changed). 30 s each, about 20 s after the change, 0 overflows, md5 matching. Plot: [spectrum, series 2 blocked against normal](docs/images/spectrum-s2-blocked-1.png).
-  - The mount held: 1× power 2.7e5 normal against 2.6e5 blocked, RMS close (0.11 / 0.09 / 0.15 against 0.12 / 0.11 / 0.17 m/s²). In S49, one clamp shift changed 1× by 18×.
-  - Speed went down, not up: 50.2 Hz normal (50.0–50.3), 49.9 Hz blocked (49.5–50.0). Both partial blocks in S47/S49 raised it by 2–4%. So the direction depends on how the intake is blocked; speed alone is not a reliable blocked-intake feature after all.
-  - New in the blocked recording: a peak at 28.3 Hz (about 0.56× rotation, not an order), 11× above the normal background there and 96% on Y; none of the seven other fan-on recordings has it. Also a broad hump at 105–130 Hz, about 4× the normal level. A peak at a fixed fraction of rotation that is not an order is what rotating stall looks like (stall cells in a throttled axial fan travel slower than the rotor); likely the cause, not confirmed.
-  - Noise at 300–420 Hz: 63 blocked against 104 normal, as in `blocked-partial` (57) but not `blocked-2` (93). Blade-pass (11×) about 3× higher blocked.
-  - One pair so far; repeats are needed to see whether the 28 Hz peak and the 105–130 Hz hump come back each time the block goes on.
-
-- **S51.** Repeated the series 2 pair: `s2-blocked-2`, then `s2-normal-2`; clamp not changed, no blade contact, 30 s each, 0 overflows, md5 matching. All four series 2 recordings (noise levels are medians of the spectrum in the band, x+y+z; plot of the noise levels with the peaks smoothed out: [series 2 noise](docs/images/noise-s2.png)):
-
-    | Recording | Rotation (Hz) | Peak 20–40 Hz | Hump 105–130 Hz | Noise 300–420 Hz | Blade-pass (11×) |
-    |---|---|---|---|---|---|
-    | `s2-normal-1` | 50.20 | none (102) | 50 | 104 | 820 |
-    | `s2-blocked-1` | 49.88 | 28.3 Hz, 1135 | 220 | 63 | 2,800 |
-    | `s2-normal-2` | 50.38 | none (96) | 50 | 106 | 870 |
-    | `s2-blocked-2` | 50.51 | none (101) | 59 | 64 | 1,300 |
-
-  - The 28 Hz peak and the 105–130 Hz hump of S50 did not come back, so they are not a reliable sign of the block; something in that one recording (where exactly the block sat, or a stall that comes and goes) made them.
-  - Speed again goes either way (down in pair 1, up 0.13 Hz in pair 2): not a feature.
-  - What held in both pairs: the broadband noise at 300–420 Hz drops by about 40% with the block (63, 64 against 104, 106), and blade-pass rises 1.5–3.4×. The noise drop matches `blocked-partial` (S47) too; in series 1 `blocked-2` did not show it, but there the mount was shifting.
-  - The likely reading: the 300–420 Hz noise is airflow noise from the blades, and less air through the fan means less of it.
-  - Order amplitudes still drift a little with the mount steady (2× from 4.2e4 to 1.7e5 between the two normal recordings), less than in series 1.
-
-- **S52.** Third series 2 pair: `s2-blocked-3`, then `s2-normal-3`; same conditions as S51, 0 overflows, md5 matching. All six series 2 recordings, with the 300–420 Hz noise level also taken over each 5 s window (2,048-point spectra), since a detector would decide on short windows:
-
-    | Recording | Rotation (Hz) | Noise 300–420 Hz, 30 s | Noise per 5 s window | Blade-pass (11×) | 2× |
-    |---|---|---|---|---|---|
-    | `s2-normal-1` | 50.20 | 104 | 93–111 | 820 | 4.2e4 |
-    | `s2-normal-2` | 50.38 | 106 | 97–114 | 870 | 1.7e5 |
-    | `s2-normal-3` | 50.63 | 108 | 99–117 | 960 | 3.3e5 |
-    | `s2-blocked-1` | 49.88 | 63 | 58–66 | 2,800 | 2.4e4 |
-    | `s2-blocked-2` | 50.51 | 64 | 62–66 | 1,300 | 3.3e5 |
-    | `s2-blocked-3` | 50.38 | 65 | 62–69 | 3,300 | 1.1e6 |
-
-  - The 300–420 Hz noise level separates the states in all three pairs, and in every 5 s window: normal 93–117, blocked 58–69, a gap of about 25 between the closest windows. A threshold near 80 would sort all 36 windows correctly.
-  - Blade-pass also separates them (normal 820–960, blocked 1,300–3,300), with a smaller margin and more spread on the blocked side.
-  - Speed and 2× do not: both overlap between the states.
-  - These are all from one session, one block and one mount, so the threshold is not yet tested against other days, temperatures or a different amount of blocking.
-  - The room's HVAC was running during this pair (`s2-blocked-3` and `s2-normal-3`), and not during the earlier ones. Checked for its effect: no new lines that aren't fan orders, and the noise levels in every band from 1 to 809 Hz match the earlier recordings of the same state (1–40 Hz, where a blower or building vibration would show, unchanged). The one difference: in `s2-normal-3` the fan speed wandered over 50.26–50.76 Hz in 2 s steps, against 0.1–0.25 Hz in the other series 2 recordings, which smears the orders a little. A draft from the vents changing the fan's load would do that; not confirmed. The 300–420 Hz noise level was unaffected (108, inside the normal range).
+  - The 300–420 Hz noise separates the states in every 5 s window: the quietest normal window is 1.39× the loudest blocked one.
+  - Blade-pass also separates them, with a smaller margin and more spread on the blocked side.
+  - Speed and 2× do not: both overlap between the states. Speed went down with the block in one pair and up in the others.
+  - HVAC: no new lines that aren't fan orders, and the noise levels in every band from 1 to 809 Hz match the other recordings of the same state (1–40 Hz, where a blower or building vibration would show, unchanged). In `s2-normal-3` the fan speed wandered over 50.26–50.76 Hz in 2 s steps, against 0.1–0.25 Hz otherwise, which smears the orders a little; a draft from the vents changing the fan's load would do that, not confirmed. The 300–420 Hz noise was unaffected.
+  - All from one session, one block and one mount.
+- **S50.** Wrote the blocked-intake detector, `tools/detect.py` (PC version, written to port to C on the board). Per window (5 s default): Welch PSD, 1,024-point Hann, 50% overlap, in (m/s²)²/Hz, summed over x, y, z; then
+  - `fan off` if the strongest peak in 40–60 Hz is less than 30× that band's median (no rotation line);
+  - `blocked` if the median PSD over 300–420 Hz is below the threshold, 1.7e-5 (m/s²)²/Hz;
+  - `normal` otherwise.
+  - Tested with `--evaluate`, which sets the threshold from the recordings (geometric mean of the quietest normal and loudest blocked window) and checks it by leaving one pair out at a time: 30/30 five-second windows right, the left-out threshold 1.67–1.70e-5 each time. With 2 s windows still 84/84; with 1 s windows the states overlap, 169/174.
+  - `fan-off`: every window `fan off` (rotation peak about 1× the band median, against 495 and up with the fan running).
+  - Not yet tested on another day, at another temperature or with a different amount of blocking, and not yet on the board.
 
 ### Problems
 
-- **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
-  - Symptom: lines at about 520, 620 and 770 Hz that are not multiples of the 49.9 Hz rotation.
+- **P24. Orders above Nyquist fold back into the spectrum.** Found in S45.
+  - Symptom: lines at about 520, 620 and 770 Hz that are not multiples of the 49.9 Hz rotation of that recording.
   - Cause: aliasing. The sensor samples at 1617.8 Hz, so Nyquist is 809 Hz, and its accel filter in normal mode does not cut everything above that. 17× (848 Hz) folds to 770 Hz, 20× (998 Hz) to 620 Hz, and 22× (1,097 Hz, twice blade-pass) to 520 Hz.
   - Effect: a fault that shows above 809 Hz (twice blade-pass and up) still appears, but at a folded frequency, and can land near a real order. Rotation and blade-pass themselves are below Nyquist.
   - Status: open, known. Options if it matters: the BMI160's highest accel rate is 1600 Hz, so no faster sampling; label folded lines when reading spectra, or check whether its filter setting (`acc_bwp`) can cut more.
 
 ### Next
 
-- Try a simple detector: the 300–420 Hz noise level per 5 s window, threshold about 80 (S52), first on the PC against all recordings, then on the board. Blade-pass as a second feature.
-- Test it on recordings from another day, and with a different amount of blocking. The recordings S45–S49 are setup trials.
+- Port the detector to the board: a small C program (FFT, median, threshold) reading the FIFO stream, built into the image by a recipe, printing a verdict every 5 s.
+- Test it on recordings from another day, from a cold start, and with a different amount of blocking (a light and a heavy block); one long normal recording (3–5 min) to see drift as the fan warms up.
 - Later fault states: light blade rub (a flexible strip on its own stand flicking the blade tips), kept separate from the blocked intake.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

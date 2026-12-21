@@ -284,11 +284,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Tested with `--evaluate`, which sets the threshold from the recordings (geometric mean of the quietest normal and loudest blocked window) and checks it by leaving one pair out at a time: 30/30 five-second windows right, the left-out threshold 1.67–1.70e-5 each time. With 2 s windows still 84/84; with 1 s windows the states overlap, 169/174.
   - Recorded a fresh fan-off with the series 2 setup, `s2-fan-off` (30 s, 0 overflows, md5 matching; RMS 0.04 m/s² per axis, the sensor's own noise): every window `fan off`, rotation peak about 1× the band median against 495 and up with the fan running. Its 300–420 Hz noise is 6.4–6.8e-6, below the blocked threshold, so the fan-off check has to come first, as it does.
   - Not yet tested on another day, at another temperature or with a different amount of blocking, and not yet on the board.
-- **S51.** Recorded 5 min from switch-on, `s2-normal-cold-long` (480,000 samples, 0 overflows, md5 matching after a 19 min serial fetch). The fan had been off about 1 h (hence the name; whether that matters is untested). Recording started with the fan off, the user switched it on within the first 5 s, intake open.
+- **S51.** Recorded 5 min from switch-on, `s2-normal-cold-long` (480,000 samples, 0 overflows, md5 matching after a 19 min serial fetch). The fan had been off about 1 h (hence the name; it matters, see S52). Recording started with the fan off, the user switched it on within the first 5 s, intake open.
   - Speed (peak of a zero-padded FFT, 10 s windows): 40.8 Hz in the first 10 s, 47.1 at 40–50 s, 49.9 at 90–100 s, then 50.6–51.2 Hz from about 130 s on. Earlier warm recordings ran at 49.9–50.6 Hz.
   - The 300–420 Hz noise rises with it: 1.1–1.2e-5 for the first 30 s, 1.7e-5 at about 65 s, 1.9–2.0e-5 at 130–160 s, then 2.0–2.4e-5 from about 190 s on, the same as the warm normal recordings.
   - `detect.py`: the first 5 s window `fan off` (fan not yet on), then `blocked` for 5–65 s and on and off until 95 s, `normal` for every window after that. See P25.
   - Total RMS barely moves (0.25–0.27 m/s²), so the spin-up shows in speed and airflow noise, not in overall level.
+- **S52.** Recorded a warm switch-on for comparison, `s2-normal-warm-start` (4 min, 384,000 samples, 0 overflows, md5 matching). The fan had run about 35 min, then was off 30 s or less. Recording started with the fan off (no rotation line for the first 10 s, so it had stopped), then the user switched it on. Per 5 s window, with `detect.py`'s features and speed from a zero-padded FFT:
+  - Speed: 50.3 Hz in the first full window after switch-on, a dip to 49.3–49.5 Hz at 25–55 s, back to 50.0 Hz by about 75 s and 50.2–50.6 Hz after. No slow climb from 41 Hz as in S51.
+  - 300–420 Hz noise: 2.2e-5 right after switch-on, down to 1.6–1.8e-5 during the speed dip, 1.9–2.0e-5 from 60 s, 2.0–2.4e-5 from about 100 s.
+  - `detect.py`: `normal` from the first full window, except 4 of 8 windows `blocked` at 25–55 s (noise 1.62–1.69e-5, just under the 1.7e-5 threshold).
+  - So the slow 100 s spin-up in S51 came from the hour off, not from every switch-on. A warm start still has a smaller dip in the first minute that sits right on the threshold.
 
 ### Problems
 
@@ -297,10 +302,10 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: aliasing. The sensor samples at 1617.8 Hz, so Nyquist is 809 Hz, and its accel filter in normal mode does not cut everything above that. 17× (848 Hz) folds to 770 Hz, 20× (998 Hz) to 620 Hz, and 22× (1,097 Hz, twice blade-pass) to 520 Hz.
   - Effect: a fault that shows above 809 Hz (twice blade-pass and up) still appears, but at a folded frequency, and can land near a real order. Rotation and blade-pass themselves are below Nyquist.
   - Status: open, known. Options if it matters: the BMI160's highest accel rate is 1600 Hz, so no faster sampling; label folded lines when reading spectra, or check whether its filter setting (`acc_bwp`) can cut more.
-- **P25. Right after switch-on the fan looks like a blocked intake for a minute or so.** Found in S51.
-  - Symptom: in the one switch-on recorded (after about 1 h off), `detect.py` calls the running fan `blocked` for 5–65 s after switch-on and now and then up to 95 s.
-  - Cause: the fan comes up to speed slowly (41 Hz to 50 Hz over about 100 s). Likely its normal start, not the hour off: a warm switch-on has not been recorded, but the user expects the same. Slower blades presumably move less air (not tested), so the 300–420 Hz airflow noise starts at blocked levels (1.1e-5) and only reaches the warm normal range after about 3 min. The blocked intake lowers the same feature, so the two look alike.
-  - Effect: any detector built on airflow noise, the autoencoder included if it learns this feature, will give false alarms after every switch-on. Speed tells them apart: during spin-up it is below 50 Hz and climbing, while blocking did not move it consistently (S49).
+- **P25. After a switch-on the fan can look like a blocked intake for up to a minute or so.** Found in S51, checked against a warm start in S52.
+  - Symptom: after about 1 h off (S51), `detect.py` calls the running fan `blocked` for 5–65 s after switch-on and now and then up to 95 s. After a short stop with the fan warm (S52), 4 windows of 5 s at 25–55 s, just under the threshold.
+  - Cause: from cold the fan comes up to speed slowly (41 Hz to 50 Hz over about 100 s); warm it reaches 50 Hz at once, then dips to about 49.4 Hz for half a minute. The expectation that every start looks the same was wrong (S52). Slower blades presumably move less air (not tested), so the 300–420 Hz airflow noise starts at blocked levels (1.1e-5) and only reaches the warm normal range after about 3 min. The blocked intake lowers the same feature, so the two look alike.
+  - Effect: any detector built on airflow noise, the autoencoder included if it learns this feature, will give false alarms after a switch-on, for over a minute from cold. Speed tells them apart: during spin-up it is below 50 Hz and climbing, while blocking did not move it consistently (S49).
   - Status: open. Options: hold verdicts for the first few minutes after the rotation line appears, or give the model the speed as well; decide during the PC autoencoder check. Leave the spin-up out of the normal training data, or train on it on purpose, but don't mix it in unnoticed.
 
 ### Next
@@ -311,6 +316,6 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Decide the second fault (imbalance as planned, or blade rub) and record it.
 - Train the model, quantize to int8, export to ONNX.
 - On the board: one C program reading the FIFO stream, computing the model's input, running it with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
-- Test on recordings from another day and with a light and a heavy block, and on a second switch-on (warm, to check P25 does not depend on the hour off).
+- Test on recordings from another day and with a light and a heavy block, and on a second cold start (fan off for hours) to see whether S51 repeats.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

@@ -249,7 +249,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - `tools/serial_put.py` copied `record.sh` intact (md5 on the board matches `expand -t 4` of the repo file). Root's home on this image is `/home/root`, not `/root`, so the first copy to `/root/record.sh` failed; copying to a relative path works.
   - `record.sh 10 test`: 16,000 samples, 0 FIFO overflows. `tools/serial_fetch.py` brought the 96,000 bytes over in 39 s, md5 matching. Values look right: gravity on −Y now that the fan stands upright (|g| = 9.28 m/s²), noise about 0.04 m/s² RMS per axis.
   - Fetch speed is about 4 minutes per recorded minute (30 s recordings take 116 s), not the 2.5 estimated; the note in `serial_fetch.py` is corrected.
-- **S45.** First fan recordings and the first spectrum, with `tools/spectrum.py` (Welch, 16,384-point Hann, 75% overlap, at the measured 1617.8 Hz; prints the rotation per 2 s and the power at every order of it; plots with `--png`). 30 s each, 0 overflows, md5 matching. Of these only `fan-off` is kept (`data/rec/`), as the fan-still reference; the fan-on recordings were from the setup trials and are removed (S46). What still stands:
+- **S45.** First fan recordings and the first spectrum, with `tools/spectrum.py` (Welch, 16,384-point Hann, 75% overlap, at the measured 1617.8 Hz; prints the rotation per 2 s and the power at every order of it; plots with `--png`). 30 s each, 0 overflows, md5 matching. These were made with the first mount and are removed (S46), the fan-off one included (it is redone with the series 2 setup, S50). What still stands:
   - Rotation is about 50 Hz (3,000 rpm), by far the strongest line. Not mains: the fan runs on DC from its USB charger, and a recording started right after switch-on caught the rotation line sweeping up from 41.5 to 45.4 Hz as the fan spun up.
   - So wait a few minutes after switching the fan on before recording; later recordings wait at least 20 s after any change to the block.
   - Every order 1×–16× is present. Blade-pass (11×, about 550 Hz) is clear but weaker than most lower orders.
@@ -282,7 +282,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - `blocked` if the median PSD over 300–420 Hz is below the threshold, 1.7e-5 (m/s²)²/Hz;
   - `normal` otherwise.
   - Tested with `--evaluate`, which sets the threshold from the recordings (geometric mean of the quietest normal and loudest blocked window) and checks it by leaving one pair out at a time: 30/30 five-second windows right, the left-out threshold 1.67–1.70e-5 each time. With 2 s windows still 84/84; with 1 s windows the states overlap, 169/174.
-  - `fan-off`: every window `fan off` (rotation peak about 1× the band median, against 495 and up with the fan running).
+  - Recorded a fresh fan-off with the series 2 setup, `s2-fan-off` (30 s, 0 overflows, md5 matching; RMS 0.04 m/s² per axis, the sensor's own noise): every window `fan off`, rotation peak about 1× the band median against 495 and up with the fan running. Its 300–420 Hz noise is 6.4–6.8e-6, below the blocked threshold, so the fan-off check has to come first, as it does.
   - Not yet tested on another day, at another temperature or with a different amount of blocking, and not yet on the board.
 
 ### Problems

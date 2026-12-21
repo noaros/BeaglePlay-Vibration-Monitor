@@ -1,0 +1,8 @@
+label=s2-normal-cold-long
+samples=480000
+format=s16le x y z, 6 bytes per sample
+odr_nominal_hz=1600 (measured 1617.8)
+accel_scale_m_s2=0.000598
+hwfifo_watermark=64
+overflow_warnings=0
+state=fan off about 1 h before; recording started with the fan off, then switched on a few seconds in; intake open (series 2)

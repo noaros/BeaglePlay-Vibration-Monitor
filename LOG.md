@@ -245,8 +245,33 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Unchanged from S41: the BMI160 breakout sits in the mini breadboard, stuck by its foam backing to the exhaust face; the fan runs from its own USB charger; the jumper wires run in a loop from the board to the breadboard.
   - To keep the same for every recording: where and how hard the clamp grips the frame (its jaws damp some vibration, which is fine as long as it doesn't change). Also check before recording that the breakout is firmly seated, so it can't wobble on its pins, and tape the jumper loop down between board and fan so it can't swing.
 
+- **S44.** Tested the recording tools end to end on the board (SD image, booted with USR held; fan plugged in, off).
+  - `tools/serial_put.py` copied `record.sh` intact (md5 on the board matches `expand -t 4` of the repo file). Root's home on this image is `/home/root`, not `/root`, so the first copy to `/root/record.sh` failed; copying to a relative path works.
+  - `record.sh 10 test`: 16,000 samples, 0 FIFO overflows. `tools/serial_fetch.py` brought the 96,000 bytes over in 39 s, md5 matching. Values look right: gravity on −Y now that the fan stands upright (|g| = 9.28 m/s²), noise about 0.04 m/s² RMS per axis.
+  - Fetch speed is about 4 minutes per recorded minute (30 s recordings take 116 s), not the 2.5 estimated; the note in `serial_fetch.py` is corrected.
+- **S45.** First fan recordings, 30 s each, all with 0 overflows and matching md5 (in `data/rec/`, with a `.txt` each):
+  - `fan-off`: fan still, the reference.
+  - `fan-on`: started right after switching the fan on. The fan was still speeding up: rotation rose steadily from 41.5 to 45.4 Hz over the 30 s, which smears every order (blade-pass swept about 456–499 Hz). Kept, but not usable as the normal state.
+  - `fan-on-2`: about 3 minutes after switch-on, at steady speed. RMS 0.13 / 0.24 / 0.35 m/s² on X / Y / Z (fan off: about 0.04).
+  - For later recordings: wait a few minutes after switching the fan on before recording.
+- **S46.** Spectrum of `fan-on-2` against `fan-off`, with the new `tools/spectrum.py` (Welch, 16,384-point Hann, 75% overlap, at the measured 1617.8 Hz; prints the rotation per 2 s and every order of it; plots with `--png`). Plot: [spectrum, fan on](docs/images/spectrum-fan-on.png).
+  - Rotation: 49.9 Hz (2,993 rpm), steady to the 0.13 Hz resolution of the 2 s windows. It is by far the strongest line (about 130,000× the fan-off level), 65% on Z, which is normal to the breadboard and so along the fan's axis (the once-per-turn force from imbalance would be expected mostly radial, on X and Y; the rocking of the clamped frame may explain Z, not checked).
+  - Not mains: the fan runs on DC from its USB charger, and the spin-up in `fan-on` sweeps through 41–45 Hz, so the line follows the fan.
+  - Blade-pass (11×): 548.9 Hz, about 100× the fan-off level, 78% on Y. Clear, but weaker than most lower orders.
+  - Every order 1×–16× is present; 3× (149.7 Hz, mostly Z) is the second strongest.
+  - Three more lines at about 520, 620 and 770 Hz are orders above Nyquist folded back (→ P24).
+
+### Problems
+
+- **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
+  - Symptom: lines at about 520, 620 and 770 Hz that are not multiples of the 49.9 Hz rotation.
+  - Cause: aliasing. The sensor samples at 1617.8 Hz, so Nyquist is 809 Hz, and its accel filter in normal mode does not cut everything above that. 17× (848 Hz) folds to 770 Hz, 20× (998 Hz) to 620 Hz, and 22× (1,097 Hz, twice blade-pass) to 520 Hz.
+  - Effect: a fault that shows above 809 Hz (twice blade-pass and up) still appears, but at a folded frequency, and can land near a real order. Rotation and blade-pass themselves are below Nyquist.
+  - Status: open, known. Options if it matters: the BMI160's highest accel rate is 1600 Hz, so no faster sampling; label folded lines when reading spectra, or check whether its filter setting (`acc_bwp`) can cut more.
+
 ### Next
 
-- Boot the board (USR held), copy `tools/record.sh` with `tools/serial_put.py`, test a short recording and `tools/serial_fetch.py` end to end; then record fan off and fan on, and find the fan's rotation frequency and blade-pass (11 blades) in the spectrum.
+- Record the blocked-intake fault (card taped over the intake face) at steady speed and compare it with `fan-on-2`: rotation speed, blade-pass and the broadband level.
+- Then more recordings of each state (fan off, normal, blocked), several minutes apart, to see how much the normal state varies on its own.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

@@ -8,8 +8,8 @@ The board (logged in, at a shell prompt) prints the file with busybox
 them against the board's md5sum. Needs no tools on the board beyond busybox,
 and nothing else may hold the serial port meanwhile.
 
-Speed: about 11 KB/s of text at 115200 baud, about three times the file size,
-so roughly 2.5 minutes per minute of 3-axis data at 1600 Hz.
+Speed: measured 288,000 bytes (30 s of 3-axis data at 1600 Hz) in 116 s, so
+about 4 minutes per minute recorded (od -x text is about 4x the file size).
 """
 import hashlib
 import sys

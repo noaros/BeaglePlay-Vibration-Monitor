@@ -303,6 +303,6 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Decide whether to build on speed alone (track the rotation peak on the board) or first fix the mount so amplitude features become usable (fan screwed to a base, sensor glued rather than in a breadboard), then repeat the series.
+- Rework the fan setup so the mount can't shift between recordings (ideas so far: fan screwed to a base, sensor glued rather than in a breadboard, a fault cover that goes on and off without touching the fan), then redo all the fan recordings from scratch. The recordings so far (S45–S49) are setup trials.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

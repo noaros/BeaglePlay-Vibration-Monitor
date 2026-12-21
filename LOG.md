@@ -268,6 +268,13 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - RMS 0.19 / 0.20 / 0.30 m/s² on X / Y / Z, against 0.13 / 0.24 / 0.35 normal: total about the same, so the overall level alone would not show this fault.
   - Caveat: one recording of each state, and taping the cover on touched the fan in its clamp, which can itself change the low orders (2× and 3× especially). The speed rise is the change least likely to come from handling. Repeat recordings are needed before reading much into the order changes.
 
+- **S48.** Recorded normal again, `fan-on-3`, 30 s, 0 overflows, md5 matching: cover removed, intake open. The clamp had been reseated while trying out the cover, so this is normal after a change of mounting, which is what it tests. Compared with `fan-on-2` (normal before) and `blocked-partial` (S47):
+  - Speed: 50.5 Hz, wandering 50.3–50.6 within the 30 s, against 49.9 Hz steady in `fan-on-2`. So normal speed itself varies by about 1%; the blocked 51.5 Hz is still above both, by 2% over `fan-on-3`.
+  - Orders vary a lot between the two normal recordings: 2× is 8× stronger after the reseat, 6× and 10× about 3.5×, blade-pass 0.46×. Most of the blocked/normal ratios from S47 (1.5–4×) are inside this normal-to-normal spread, so they don't show the fault on their own. 2× is the most mounting-sensitive.
+  - Broadband floor at 300–420 Hz: 90 and 108 normal, 57 blocked. Consistent so far, with only one blocked recording.
+  - RMS 0.18 / 0.28 / 0.41 m/s² on X / Y / Z, higher than `fan-on-2`: also moves with mounting.
+  - So far: the speed and the 300–420 Hz broadband level separate partly blocked from normal; the order amplitudes mostly track how the fan sits in its clamp. A mount that stays the same (no reseating between recordings) matters as much as the fault itself.
+
 ### Problems
 
 - **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
@@ -278,6 +285,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Separate the fault from handling: remove the cover without moving the fan and record normal again; then several recordings of each state (normal, partly blocked), with and without touching the fan in between, to see how much each feature varies on its own.
+- Several more recordings of each state (normal, partly blocked) without reseating the clamp in between, to see whether speed and the 300–420 Hz broadband level hold up as features and how much normal varies on its own.
+- Consider a mount that can't shift (the clamp's grip marked, or the fan screwed to a base), since order amplitudes follow the mounting (S48).
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

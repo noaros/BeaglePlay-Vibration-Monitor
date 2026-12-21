@@ -315,6 +315,22 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - The likely reading: the 300–420 Hz noise is airflow noise from the blades, and less air through the fan means less of it.
   - Order amplitudes still drift a little with the mount steady (2× from 4.2e4 to 1.7e5 between the two normal recordings), less than in series 1.
 
+- **S52.** Third series 2 pair: `s2-blocked-3`, then `s2-normal-3`; same conditions as S51, 0 overflows, md5 matching. All six series 2 recordings, with the 300–420 Hz noise level also taken over each 5 s window (2,048-point spectra), since a detector would decide on short windows:
+
+    | Recording | Rotation (Hz) | Noise 300–420 Hz, 30 s | Noise per 5 s window | Blade-pass (11×) | 2× |
+    |---|---|---|---|---|---|
+    | `s2-normal-1` | 50.20 | 104 | 93–111 | 820 | 4.2e4 |
+    | `s2-normal-2` | 50.38 | 106 | 97–114 | 870 | 1.7e5 |
+    | `s2-normal-3` | 50.63 | 108 | 99–117 | 960 | 3.3e5 |
+    | `s2-blocked-1` | 49.88 | 63 | 58–66 | 2,800 | 2.4e4 |
+    | `s2-blocked-2` | 50.51 | 64 | 62–66 | 1,300 | 3.3e5 |
+    | `s2-blocked-3` | 50.38 | 65 | 62–69 | 3,300 | 1.1e6 |
+
+  - The 300–420 Hz noise level separates the states in all three pairs, and in every 5 s window: normal 93–117, blocked 58–69, a gap of about 25 between the closest windows. A threshold near 80 would sort all 36 windows correctly.
+  - Blade-pass also separates them (normal 820–960, blocked 1,300–3,300), with a smaller margin and more spread on the blocked side.
+  - Speed and 2× do not: both overlap between the states.
+  - These are all from one session, one block and one mount, so the threshold is not yet tested against other days, temperatures or a different amount of blocking.
+
 ### Problems
 
 - **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
@@ -325,7 +341,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- A few more series 2 pairs to firm up the two features that held (300–420 Hz noise down, blade-pass up; S51) and see how far normal varies; then try a simple detector on them. The recordings S45–S49 are setup trials.
+- Try a simple detector: the 300–420 Hz noise level per 5 s window, threshold about 80 (S52), first on the PC against all recordings, then on the board. Blade-pass as a second feature.
+- Test it on recordings from another day, and with a different amount of blocking. The recordings S45–S49 are setup trials.
 - Later fault states: light blade rub (a flexible strip on its own stand flicking the blade tips), kept separate from the blocked intake.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

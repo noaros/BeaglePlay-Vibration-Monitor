@@ -297,7 +297,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- One long normal recording (5 min, from a cold fan) to give training more normal data and to see drift as the fan warms up.
+- One long normal recording (5 min) to give training more normal data and to see drift over minutes (the warm-up from a cold start is covered by the cold-start test below).
 - Check on the PC that a small autoencoder on log spectra, trained on normal data only, flags the blocked windows and not held-out normal ones. The margin is small (the quietest normal window is only 1.39×, 1.4 dB, above the loudest blocked one at 300–420 Hz), and the rotation orders follow the mounting, so this is the main risk. It also fixes the model's input (window, band, scaling) before any C is written.
 - Decide the second fault (imbalance as planned, or blade rub) and record it.
 - Train the model, quantize to int8, export to ONNX.

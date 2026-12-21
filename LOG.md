@@ -301,10 +301,10 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Same session (the paired normals 1–3 against blocked 1–3, recorded together in the morning), 5 s windows, 16 bands: **0/15 false alarms on held-out normal windows, 45/45 blocked windows caught**, the same with seeds 0–3. Held-out normal scores at most 0.08–0.17 against blocked at least 0.57–0.89. The rotation-peak baseline under the same leave-one-out: 5/15 false alarms, 3/45 caught. With 32 bands 2/15 false alarms; with 2 s windows 9/42 false alarms, 126/126 caught.
   - Fan-off windows: always flagged (the board program checks for the rotation line first anyway). Spin-ups (P25): 15/37 cold and 6/17 warm windows flagged.
   - With all five normal recordings: only 15/75 blocked windows caught (3/63 false alarms). The two switch-on recordings from the afternoon vibrate differently from the morning ones (S54, P26), so the threshold grows to cover that and the blocked intake falls inside it. The rotation-peak baseline: 27/63 false alarms on the afternoon recordings, 0/75 caught.
-- **S54.** Compared the morning recordings (paired normal and blocked, fan off, about 10:30–11:00) with the afternoon switch-on recordings (about 14:00). The mount did not change in between: the user kept it stable for most of the day's recordings.
+- **S54.** Compared the morning recordings (paired normal and blocked, fan off, about 10:30–11:00) with the afternoon switch-on recordings (about 14:00). The user thinks the mount was probably different in the morning, so the two sets likely come from two mounts.
   - Vibration: the rotation peak is 2–3× higher in the afternoon (1.3–1.8e-2 against 5.2–6.8e-3 (m/s²)²/Hz), several bands differ by 1–2 dB, and the fan ran a little faster (50.6–51.2 Hz settled, against 49.9–50.6 Hz). The settled 300–420 Hz noise stayed in the morning's normal range, so `detect.py` did not notice.
   - Mean per axis (raw LSB): tilt from vertical 5.32–5.36° in the morning, 5.24–5.27° in the afternoon, but the magnitude of gravity also changed (15,562–15,597 to 15,537–15,541) and moved by 35 LSB within the morning. Tilt can't change the magnitude, so this is the sensor's offset drifting (the BMI160's is about 1 mg/K, 16 LSB), likely with temperature after the board was off for hours. It says nothing about the mount, and the mean per axis is not a mount check.
-  - Cause of the vibration change: unknown. Candidates: the fan itself (the rotation peak comes from rotor imbalance, which may change as the fan warms or with run time; the afternoon recordings had the fan warmer and faster), or something else that differs between the sessions. Not tested.
+  - Cause of the vibration change: most likely the different mount, which changed the order amplitudes this much before (S46). The fan warming (the afternoon recordings had it warmer and faster) is a smaller candidate, not tested.
 
 ### Problems
 
@@ -320,16 +320,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Status: open. Options: hold verdicts for the first few minutes after the rotation line appears, or give the model the speed as well; decide during the PC autoencoder check. Leave the spin-up out of the normal training data, or train on it on purpose, but don't mix it in unnoticed.
 - **P26. The fan's vibration changed between sessions as much as the blocked intake changes it.** Found in S53–S54.
   - Symptom: an autoencoder trained on normal data from the morning and the afternoon misses most blocked windows; the rotation-peak baseline false-alarms on every afternoon window.
-  - Cause: unknown (S54). The mount was stable. The rotation peak doubled and several bands moved by 1–2 dB, as much as the blocked intake moves them; the fan itself changing with temperature or run time is a candidate, not tested.
-  - Effect: a model or threshold trained in one session may not hold in the next. Normal and blocked recordings meant to be compared should come from one session, and training needs normal data from enough sessions to cover this variation before it can tell it from a fault.
-  - Status: open. Next: record normal and blocked together in one new session, and find the cause: e.g. normal recordings over an hour of running from cold, to see whether the rotation peak follows the fan's temperature or run time.
+  - Cause: most likely the mount, which the user thinks was probably different in the morning (S54); a changed mount moved the orders even more in S46. The rotation peak doubled and several bands moved by 1–2 dB, as much as the blocked intake moves them. The fan changing as it warms is a smaller candidate, not tested.
+  - Effect: a model or threshold trained on one mount does not hold on another. The morning set (normal, blocked, fan off) and the afternoon switch-ons can't be pooled as one normal state; normal and blocked recordings must come from the mount the model runs on. The S53 result within one mount still stands.
+  - Status: open. Next: record a full set on the current mount (normal, blocked, fan off, a cold switch-on) and repeat S53 on it; a longer run from cold would show whether warming adds drift on top.
 
 ### Next
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- Record a new session on the same mount (P26): normal (including a switch-on from cold, recording through the first half hour to see whether the rotation peak drifts as the fan warms), blocked, fan off.
-- Rerun `tools/ae_check.py` with the new session, training on normal data from both sessions. Within one session it worked (S53); open questions are the spin-up windows (P25: hold verdicts for a few minutes after switch-on, or add the speed) and whether the model copes with the variation between sessions.
+- Record a full set on the current mount, which the afternoon switch-ons (S51, S52) likely share (P26): normal, blocked, fan off, and a cold switch-on. Keep the mount fixed from here on.
+- Rerun `tools/ae_check.py` on that set, with the afternoon switch-ons as extra normal data if they match it. Within one mount it worked (S53); open questions are the spin-up windows (P25: hold verdicts for a few minutes after switch-on, or add the speed) and whether separate sessions on one mount still differ (the fan warming).
 - Decide the second fault (imbalance as planned, or blade rub) and record it.
 - Train the model, quantize to int8, export to ONNX.
 - On the board: one C program reading the FIFO stream, computing the model's input, running it with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.

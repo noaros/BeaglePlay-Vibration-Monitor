@@ -19,7 +19,7 @@ windows of the other recordings, set the alarm threshold at the highest
 score that a model trained on the rest gives each training recording
 (inner leave-one-out) times MARGIN, and score the left-out recording, the blocked
 recordings, the fan-off recording and the spin-ups after switch-on (P25),
-and the windows after a restart (S52), none of which the model saw. The rotation-peak baseline (README) gets the
+and the windows after a restart (S52, S54), none of which the model saw. The rotation-peak baseline (README) gets the
 same treatment: its score is the PSD peak in 40-60 Hz, with the threshold at
 the highest training value times MARGIN.
 """
@@ -45,11 +45,14 @@ SPINUP = [('s2-normal-cold-long', 5, 190), ('s2-normal-warm-start', 15, 100)]
 BLOCKED = [('s2-eve-blocked-1', 0, None), ('s2-eve-blocked-2', 0, None),
            ('s2-eve-blocked-3', 0, None)]
 FANOFF = [('s2-eve-fan-off', 0, None)]
-# After a restart following 1 h off (S52): the 30 s slices from 7 min on and
-# the check 62 min after switch-on. The rotation peak there is 3-4x that of
-# the normal recordings above (P26).
-RESTART = [(f's2-eve-cold-long-{t:04d}s', 0, None)
-           for t in (420, 600, 900, 1200, 1500, 1750)] + [('s2-eve-check-1', 0, None)]
+# After restarts (S52, S54): the 30 s slices of the run after 1 h off from
+# 7 min on, the check 62 min after that switch-on, and 30 s from 2.5 min
+# after each of three quick restarts. The rotation peak there is 1-4x that
+# of the normal recordings above (P26).
+RESTART = ([(f's2-eve-cold-long-{t:04d}s', 0, None)
+            for t in (420, 600, 900, 1200, 1500, 1750)]
+           + [('s2-eve-check-1', 0, None)]
+           + [(f's2-eve-restart-{k}', 0, None) for k in (1, 2, 3)])
 
 
 STAT = np.median

@@ -1,0 +1,8 @@
+label=s2-eve-restart-1
+start_utc=2018-03-09T17:23:23Z (board clock, not set)
+samples=48000
+format=s16le x y z, 6 bytes per sample
+odr_nominal_hz=1600
+accel_scale_m_s2=0.000598
+hwfifo_watermark=64
+overflow_warnings=0

@@ -303,7 +303,20 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - **Margin 3: 0/20 false alarms, 60/60 caught, 0–1 of 41 restart windows flagged, in every seed.** The baseline at margin 3: 0/60 caught, 22–38/41 restart windows flagged. Margin 2: 0/20, 60/60, 0–9/41. The margin was picked after seeing the restart windows, which are normal data, not the blocked ones; blocked scores sit about 4× above the threshold at margin 1, so margin 3 leaves little room for a lighter block. Not yet tested.
   - Band means fail after the restart: they follow the order lines, so every restart window scores far above the threshold (1.6–3.5 against 0.28, margin 1; blocked 4.5–5.3), and no margin separates them from the blocked ones by much. Scaling by the training spread works but with less room (restart up to 5, blocked from 10).
   - Spin-ups still raise alarms (P25): at margin 3, 11–14 of 37 windows in the first 190 s of `s2-normal-cold-long` and 4 of 17 in the first 100 s of `s2-normal-warm-start`. In the first 5 min of S52 the score is above 1 until about 45 s and mostly 0.1–0.3 after 70 s.
-  - Adding the settled parts of S48 and S49 to the normal data (`--normals all`) breaks it: 1–8/90 blocked caught. A few single windows there score 1–4 (S48 at about 190 s; S49 at 165–180 s), well after the spin-up, and the threshold grows to cover them. Their cause is unknown; nothing like them shows in S50 or S52.
+  - Adding the settled parts of S48 and S49 to the normal data (`--normals all`) breaks it: 1–8/90 blocked caught. A few single windows there score 1–4 (S48 at about 190 s; S49 at 165–180 s), well after the spin-up, and the threshold grows to cover them. Nothing like them shows in S50 or S52; for the S49 ones see P27 (S54), the S48 one is unexplained.
+
+- **S54.** Restart tests for P26, nothing touched, the fan switched from a distance. First 30 s with the fan running (about 1¾ h since the S52 switch-on), `s2-eve-restart-0`; then three times: fan off, about 30 s until it stopped, on, 2.5 min wait, 30 s recording (`s2-eve-restart-1`, `-2`, `-3`). All 0 overflows, md5 matching. Rotation peak per 2.5 s, 1e-3 (m/s²)²/Hz:
+
+    | Recording | Rotation peak | Speed (Hz) |
+    |---|---|---|
+    | `s2-eve-restart-0` | 47, 40, 8, 18, 26, 33, 33, 33, 36, 37, 37 | 50.8 |
+    | `s2-eve-restart-1` | 66–69, then 40 in the last 2.5 s | 50.4 |
+    | `s2-eve-restart-2` | 47–49 | 50.5–50.7 |
+    | `s2-eve-restart-3` | 18–19 | 50.6–50.7 |
+
+  - Each start settles on a different level, from the warm set's 19 (S50) to the 68 seen after the hour off (S52), and while running the level now and then changes within a few seconds. Speed, airflow noise and the 16 bands stay at S50's normal levels (within 0.8 dB) in all four. → P26.
+  - `tools/ae_check.py` now scores these restarts too (56 restart windows with S52's). At margin 3, seeds 0–3: autoencoder 0–1 of 56 flagged per left-out recording, still 0/20 false alarms and 60/60 blocked caught; rotation-peak baseline 27–46 of 56 flagged and 0/60 blocked caught.
+  - One window of `s2-eve-restart-0` (10–15 s) scores 1.55, above the threshold; there the 5–55 Hz band is 4.7 dB above S50's normal mean while the rest stays within 0.5 dB. It was recorded about when the user was typing on the keyboard, which stands on the same table as the fan. → P27.
 
 ### Problems
 
@@ -318,19 +331,24 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Effect: any detector built on airflow noise, the autoencoder included if it learns this feature, will give false alarms after a switch-on, for over a minute from cold. Speed tells them apart: during spin-up it is below 50 Hz and climbing, while the block raised it to about 52 Hz (S50).
   - Status: open. Options: hold verdicts for the first few minutes after the rotation line appears, or give the model the speed as well; decide during the PC autoencoder check. Leave the spin-up out of the normal training data, or train on it on purpose, but don't mix it in unnoticed.
 
-- **P26. The rotation peak changed 3–4× across an hour off, with nothing touched.** Found in S52.
-  - Symptom: before the fan was switched off the rotation peak was 14–19e-3 (m/s²)²/Hz (S50); after an hour off and a switch-on it was about 70e-3 from the first minutes, falling slowly to 46–53e-3 after an hour of running. The bands, speed and airflow noise came back to their earlier levels within a few minutes.
-  - Cause: unknown. The rotation peak comes from the rotor's imbalance and how the frame sits in the clamp. Nobody touched the setup during the hour off or the run, and the fan is switched from a distance. Candidates: the rotor sits differently in its bearing after a stop and start, or the frame settled in the clamp on its own after the last card swap (the card swaps sometimes move the fan slightly, S50). Earlier switch-ons gave 12–18e-3 (S48, S49), so a high peak doesn't follow every start.
-  - Effect: the rotation-peak baseline false-alarms on every window after such a restart (S53). The autoencoder, which works on band medians that skip the order lines, mostly doesn't.
-  - Status: open. To tell the candidates apart: stop and restart the fan several times with nothing touched, recording a short normal after each.
+- **P26. The rotation peak changes up to 4× between runs of the fan, with nothing touched.** Found in S52, cause narrowed down in S54.
+  - Symptom: before the hour off the rotation peak was 14–19e-3 (m/s²)²/Hz (S50); after it about 70e-3, falling slowly to 46–53e-3 over an hour (S52). After three quick restarts it settled at 68, 48 and 19e-3, steady within each 30 s, and while running it sometimes jumps within a few seconds (S54). Bands, speed and airflow noise don't change with it.
+  - Cause: the fan itself, most likely. Nobody touched the setup during S52 or S54, the fan is switched from a distance, and each restart lands on a different level, which a frame slowly settling in the clamp would not do. The rotation peak comes from the rotor's imbalance; a rotor sitting slightly differently in its bearing from run to run (a small sleeve-bearing fan has some play) would change it like this. Not confirmed beyond that.
+  - Effect: any fixed threshold on the rotation peak false-alarms after some restarts: the rotation-peak baseline flags 27–46 of 56 restart windows at margin 3 (S54). The autoencoder works on band medians, which skip the order lines, and mostly ignores it. An added imbalance, the planned second fault, shows in the same rotation line, so it would have to stand out against a 4× spread that the fan produces on its own.
+  - Status: cause understood well enough to work with; open as a limit on the baseline and on the imbalance fault.
+- **P27. Typing on the fan's table shows up as a burst of 5–55 Hz vibration that the autoencoder flags.** Found in S54.
+  - Symptom: single 5 s windows score 1.5–3.8, far above the threshold, with the 5–55 Hz band 4.7–7.2 dB above normal and the other bands near normal: one in `s2-eve-restart-0` (S54) and three at 165–185 s in `s2-normal-warm-start` (S49), the windows that broke `--normals all` in S53.
+  - Cause: something brief reaching the sensor through the table. The keyboard stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
+  - Effect: false alarms on single windows, and normal training data that contains such bursts pushes the threshold up until the blocked intake falls under it (S53).
+  - Status: open. Keep the keyboard off the fan's table, or stop typing, while recording; leave the S49 burst windows out of training; for the board program, a verdict that needs two windows in a row would ignore single bursts.
 
 ### Next
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- Find the cause of P26: stop and restart the fan several times with nothing touched, recording a short normal after each.
+- Record with the keyboard off the fan's table (P27).
 - Decide how the board program handles a switch-on (P25): hold verdicts until about 2 min after the rotation line appears, or add the speed to the model's input.
-- Decide the second fault (imbalance as planned, or blade rub) and record it. An added imbalance shows mainly in the rotation line, which the band medians skip and which changes 3–4× on its own (P26), so the model's input may need the order levels as well to catch it.
+- Decide the second fault (imbalance as planned, or blade rub) and record it. An added imbalance shows mainly in the rotation line, which the band medians skip and which changes up to 4× between runs on its own (P26): it would need to be large, or the model's input would need the order levels and enough runs to learn their spread. Blade rub may now be the better second fault.
 - Train the model, quantize to int8, export to ONNX.
 - On the board: one C program reading the FIFO stream, computing the model's input, running it with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
 - Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one, S53), and on a fan off for hours, to see whether S48 and S52 repeat.

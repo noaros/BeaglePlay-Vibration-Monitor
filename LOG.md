@@ -300,6 +300,21 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Noise at 300–420 Hz: 63 blocked against 104 normal, as in `blocked-partial` (57) but not `blocked-2` (93). Blade-pass (11×) about 3× higher blocked.
   - One pair so far; repeats are needed to see whether the 28 Hz peak and the 105–130 Hz hump come back each time the block goes on.
 
+- **S51.** Repeated the series 2 pair: `s2-blocked-2`, then `s2-normal-2`; clamp not changed, no blade contact, 30 s each, 0 overflows, md5 matching. All four series 2 recordings (noise levels are medians of the spectrum in the band, x+y+z; plot of the noise levels with the peaks smoothed out: [series 2 noise](docs/images/noise-s2.png)):
+
+    | Recording | Rotation (Hz) | Peak 20–40 Hz | Hump 105–130 Hz | Noise 300–420 Hz | Blade-pass (11×) |
+    |---|---|---|---|---|---|
+    | `s2-normal-1` | 50.20 | none (102) | 50 | 104 | 820 |
+    | `s2-blocked-1` | 49.88 | 28.3 Hz, 1135 | 220 | 63 | 2,800 |
+    | `s2-normal-2` | 50.38 | none (96) | 50 | 106 | 870 |
+    | `s2-blocked-2` | 50.51 | none (101) | 59 | 64 | 1,300 |
+
+  - The 28 Hz peak and the 105–130 Hz hump of S50 did not come back, so they are not a reliable sign of the block; something in that one recording (where exactly the block sat, or a stall that comes and goes) made them.
+  - Speed again goes either way (down in pair 1, up 0.13 Hz in pair 2): not a feature.
+  - What held in both pairs: the broadband noise at 300–420 Hz drops by about 40% with the block (63, 64 against 104, 106), and blade-pass rises 1.5–3.4×. The noise drop matches `blocked-partial` (S47) too; in series 1 `blocked-2` did not show it, but there the mount was shifting.
+  - The likely reading: the 300–420 Hz noise is airflow noise from the blades, and less air through the fan means less of it.
+  - Order amplitudes still drift a little with the mount steady (2× from 4.2e4 to 1.7e5 between the two normal recordings), less than in series 1.
+
 ### Problems
 
 - **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
@@ -310,7 +325,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Repeat the series 2 pair (blocked, normal) a few times without changing the clamp, to check that the 28 Hz peak and the 105–130 Hz hump come with the block every time (S50). The recordings S45–S49 are setup trials.
+- A few more series 2 pairs to firm up the two features that held (300–420 Hz noise down, blade-pass up; S51) and see how far normal varies; then try a simple detector on them. The recordings S45–S49 are setup trials.
 - Later fault states: light blade rub (a flexible strip on its own stand flicking the blade tips), kept separate from the blocked intake.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

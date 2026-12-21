@@ -275,6 +275,24 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - RMS 0.18 / 0.28 / 0.41 m/s² on X / Y / Z, higher than `fan-on-2`: also moves with mounting.
   - So far: the speed and the 300–420 Hz broadband level separate partly blocked from normal; the order amplitudes mostly track how the fan sits in its clamp. A mount that stays the same (no reseating between recordings) matters as much as the fault itself.
 
+- **S49.** Started a new series of fan recordings, normal → partly blocked → normal, using `fan-on-3` (S48) as its first normal. Each recording 30 s, about 20 s after the change, 0 overflows, md5 matching:
+  - `blocked-2`: intake partly covered with taped plastic again.
+  - `fan-on-4`: cover removed. Taking the cover off shifted the clamp a little.
+  - All five steady recordings so far (rotation is the median of 2 s windows, its range in brackets; noise level is the median spectrum level in the band, x+y+z):
+
+    | Recording | State | Rotation (Hz) | Noise 300–420 Hz | 1× power | 2× power |
+    |---|---|---|---|---|---|
+    | `fan-on-2` | normal | 49.88 (49.88–50.01) | 90 | 4.0e6 | 2.6e4 |
+    | `blocked-partial` | partly blocked | 51.51 (51.51) | 57 | 2.9e6 | 7.9e5 |
+    | `fan-on-3` | normal | 50.51 (50.26–50.63) | 108 | 5.2e6 | 2.1e5 |
+    | `blocked-2` | partly blocked | 52.38 (52.26–52.38) | 93 | 3.3e6 | 6.3e3 |
+    | `fan-on-4` | normal | 50.38 (50.26–50.51) | 77 | 2.8e5 | 2.3e5 |
+
+  - Speed is the one feature that holds: normal stayed within 49.9–50.6 Hz over about 45 minutes, partly blocked was 51.5 and 52.4 Hz (how much it rises likely depends on how much of the intake is covered). The gap between the fastest normal and slowest blocked window is about 0.9 Hz, 1.7%.
+  - The 300–420 Hz noise level does not hold up: `blocked-2` (93) is inside the normal range (77–108).
+  - Order amplitudes follow the mounting, not the fault: 1× fell 18× between `fan-on-3` and `fan-on-4` with only the clamp shifting; 2× swung over 100× across recordings in no pattern with the state. RMS likewise.
+  - So with this mount, a fault detector can rely on rotation speed only. Speed alone cannot tell a blocked intake from other things that change speed (supply voltage, temperature, wear), and that is not tested.
+
 ### Problems
 
 - **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
@@ -285,7 +303,6 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Several more recordings of each state (normal, partly blocked) without reseating the clamp in between, to see whether speed and the 300–420 Hz broadband level hold up as features and how much normal varies on its own.
-- Consider a mount that can't shift (the clamp's grip marked, or the fan screwed to a base), since order amplitudes follow the mounting (S48).
+- Decide whether to build on speed alone (track the rotation peak on the board) or first fix the mount so amplitude features become usable (fan screwed to a base, sensor glued rather than in a breadboard), then repeat the series.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

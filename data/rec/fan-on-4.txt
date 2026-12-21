@@ -1,0 +1,8 @@
+label=fan-on-4
+samples=48000
+format=s16le x y z, 6 bytes per sample
+odr_nominal_hz=1600 (measured 1617.8)
+accel_scale_m_s2=0.000598
+hwfifo_watermark=64
+overflow_warnings=0
+state=fan on, intake open, after removing the cover (clamp shifted some)

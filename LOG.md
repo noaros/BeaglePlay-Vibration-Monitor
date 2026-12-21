@@ -277,7 +277,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Speed and 2× do not: both overlap between the states. Speed went down with the block in one pair and up in the others.
   - HVAC: no new lines that aren't fan orders, and the noise levels in every band from 1 to 809 Hz match the other recordings of the same state (1–40 Hz, where a blower or building vibration would show, unchanged). In `s2-normal-3` the fan speed wandered over 50.26–50.76 Hz in 2 s steps, against 0.1–0.25 Hz otherwise, which smears the orders a little; a draft from the vents changing the fan's load would do that, not confirmed. The 300–420 Hz noise was unaffected.
   - All from one session, one block and one mount.
-- **S50.** Wrote the blocked-intake detector, `tools/detect.py` (PC version, written to port to C on the board). Per window (5 s default): Welch PSD, 1,024-point Hann, 50% overlap, in (m/s²)²/Hz, summed over x, y, z; then
+- **S50.** Wrote the blocked-intake detector, `tools/detect.py` (PC version). Per window (5 s default): Welch PSD, 1,024-point Hann, 50% overlap, in (m/s²)²/Hz, summed over x, y, z; then
   - `fan off` if the strongest peak in 40–60 Hz is less than 30× that band's median (no rotation line);
   - `blocked` if the median PSD over 300–420 Hz is below the threshold, 1.7e-5 (m/s²)²/Hz;
   - `normal` otherwise.
@@ -295,8 +295,13 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Port the detector to the board: a small C program (FFT, median, threshold) reading the FIFO stream, built into the image by a recipe, printing a verdict every 5 s.
-- Test it on recordings from another day, from a cold start, and with a different amount of blocking (a light and a heavy block); one long normal recording (3–5 min) to see drift as the fan warms up.
-- Later fault states: light blade rub (a flexible strip on its own stand flicking the blade tips), kept separate from the blocked intake.
+The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
+
+- One long normal recording (5 min, from a cold fan) to give training more normal data and to see drift as the fan warms up.
+- Check on the PC that a small autoencoder on log spectra, trained on normal data only, flags the blocked windows and not held-out normal ones. The margin is small (the quietest normal window is only 1.39×, 1.4 dB, above the loudest blocked one at 300–420 Hz), and the rotation orders follow the mounting, so this is the main risk. It also fixes the model's input (window, band, scaling) before any C is written.
+- Decide the second fault (imbalance as planned, or blade rub) and record it.
+- Train the model, quantize to int8, export to ONNX.
+- On the board: one C program reading the FIFO stream, computing the model's input, running it with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
+- Test on recordings from another day, from a cold start, and with a light and a heavy block.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

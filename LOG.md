@@ -293,6 +293,13 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Order amplitudes follow the mounting, not the fault: 1× fell 18× between `fan-on-3` and `fan-on-4` with only the clamp shifting; 2× swung over 100× across recordings in no pattern with the state. RMS likewise.
   - So with this mount, a fault detector can rely on rotation speed only. Speed alone cannot tell a blocked intake from other things that change speed (supply voltage, temperature, wear), and that is not tested.
 
+- **S50.** Series 2, the redone fan recordings with the reworked setup: `s2-blocked-1` (intake partly blocked, no blade contact), then `s2-normal-1` (block removed, clamp not changed). 30 s each, about 20 s after the change, 0 overflows, md5 matching. Plot: [spectrum, series 2 blocked against normal](docs/images/spectrum-s2-blocked-1.png).
+  - The mount held: 1× power 2.7e5 normal against 2.6e5 blocked, RMS close (0.11 / 0.09 / 0.15 against 0.12 / 0.11 / 0.17 m/s²). In S49, one clamp shift changed 1× by 18×.
+  - Speed went down, not up: 50.2 Hz normal (50.0–50.3), 49.9 Hz blocked (49.5–50.0). Both partial blocks in S47/S49 raised it by 2–4%. So the direction depends on how the intake is blocked; speed alone is not a reliable blocked-intake feature after all.
+  - New in the blocked recording: a peak at 28.3 Hz (about 0.56× rotation, not an order), 11× above the normal background there and 96% on Y; none of the seven other fan-on recordings has it. Also a broad hump at 105–130 Hz, about 4× the normal level. A peak at a fixed fraction of rotation that is not an order is what rotating stall looks like (stall cells in a throttled axial fan travel slower than the rotor); likely the cause, not confirmed.
+  - Noise at 300–420 Hz: 63 blocked against 104 normal, as in `blocked-partial` (57) but not `blocked-2` (93). Blade-pass (11×) about 3× higher blocked.
+  - One pair so far; repeats are needed to see whether the 28 Hz peak and the 105–130 Hz hump come back each time the block goes on.
+
 ### Problems
 
 - **P24. Orders above Nyquist fold back into the spectrum.** Found in S46.
@@ -303,6 +310,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Next
 
-- Rework the fan setup so the mount can't shift between recordings (ideas so far: fan screwed to a base, sensor glued rather than in a breadboard, a fault cover that goes on and off without touching the fan), then redo all the fan recordings from scratch. The recordings so far (S45–S49) are setup trials.
+- Repeat the series 2 pair (blocked, normal) a few times without changing the clamp, to check that the 28 Hz peak and the 105–130 Hz hump come with the block every time (S50). The recordings S45–S49 are setup trials.
+- Later fault states: light blade rub (a flexible strip on its own stand flicking the blade tips), kept separate from the blocked intake.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

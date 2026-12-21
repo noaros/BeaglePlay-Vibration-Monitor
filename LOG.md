@@ -110,7 +110,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 - **S40.** Started the fan setup (the 6 cm 5 V USB fan as the vibration source). Physical plan: BMI160 breakout fixed rigidly to the fan's frame (thin double-sided tape, hot glue or a zip tie; no foam or putty, which damp the vibration), in a marked spot and orientation kept the same for every recording; jumper wires unchanged and taped down between fan and board so they neither pull on the header nor add their own vibration; fan in a fixed place on a hard surface, powered from a separate USB charger so its motor noise and current stay off the board's supply. The fan has **11 blades**, so the blade-pass frequency is 11× the rotation frequency. At 1600 Hz sampling it must stay below about 640 Hz to be measured cleanly, which holds only up to about 58 rotations per second (3,490 RPM); the fan's real speed comes from the first fan-on recording. If blade-pass is higher, the rotation peak and its low harmonics (where an imbalanced blade shows) are still well within range, and the BMI160's gyro can sample at up to 3200 Hz as a fallback.
 
-- **S41.** Mounted the sensor on the fan (photo: [fan mount](docs/images/fan-mount.jpg); EXIF stripped, the board's serial sticker blurred). Choices made along the way:
+- **S41.** Mounted the sensor on the fan; the way the fan is held was changed in S43 (photo: [fan mount](docs/images/fan-mount.jpg); EXIF stripped, the board's serial sticker blurred). Choices made along the way:
   - Mount on the fan's square plastic housing, the part the motor is fixed to. The metal guard (which encloses the housing) is half on, half off, and stays that way for every recording: the half on the side facing the table stays on so the fan, lying flat, rests on it and the blades don't touch the table; the other half is off so the sensor can reach the housing. A thin guard can ring and rattle at its own frequencies, so peaks that match neither the rotation nor blade-pass may come from it. On the open side, the blocked-intake fault will be made with a piece of stiff card taped to the housing's border (loose tape could sag into the blades), and the fan's USB is unplugged whenever it is handled.
   - The BMI160 breakout stays in its mini breadboard (wiring unchanged), and the breadboard is stuck to the face of the housing with its own adhesive foam backing. Foam softens the higher frequencies, so the blade-pass peak may come through weaker than the rotation peak; the first recordings will show whether that matters.
   - The fan runs from its own USB charger, not from the board.
@@ -120,7 +120,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - [`tools/record.sh`](tools/record.sh) (on the board): records accel X, Y, Z at 1600 Hz in FIFO mode into `~/rec/<label>.bin` (6 bytes per sample, no timestamps: in FIFO mode samples come at the sensor's fixed rate, about 1617.8 Hz, with no gaps unless the driver logs an overflow) and `~/rec/<label>.txt` (scale, watermark, overflow count).
   - [`tools/serial_fetch.py`](tools/serial_fetch.py) (on the PC): copies a recording off the board over the serial console, since there is no network in this location. The board prints it with `od -v -x` between markers; the script rebuilds the bytes and checks the board's md5sum. About 2.5 minutes per minute of recording, which is fine.
   - [`tools/serial_put.py`](tools/serial_put.py) (on the PC): sends a script to the board as a heredoc, with tabs turned into spaces (S37).
-  - Decided to record with the mount as in S41 (fan lying flat, breadboard on its face, wires loose) rather than adjust it first; the recordings will show whether the mount needs changing.
+  - Decided to record with the mount as in S41 (fan lying flat, breadboard on its face, wires loose) rather than adjust it first. Replaced before any recording by the upright mount of S43.
 
 ### Problems
 
@@ -234,6 +234,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: the first version stamped frames from the interrupt's time, assuming the FIFO held frames `frame_idx` to `frame_idx + watermark − 1` at that moment. IIO also flushes the FIFO when a reader waits for data (`hwfifo_flush_to_buffer`); a flush between the interrupt and its thread advanced `frame_idx` by about a watermark, so the thread paired the interrupt's time with frames one watermark later, and the driver re-anchored the grid on the wrong time (and back on the next batch).
   - Fix: anchor on the time the FIFO length is read, where the frame count is exact whoever flushes (S38).
   - Status: resolved; confirmed on the board in S39.
+
+## 2026-12-21
+
+### Steps
+
+- **S43.** Changed how the fan is held, before any recording (photo: [fan mount, upright](docs/images/fan-mount-upright.jpg); EXIF stripped, the board's serial sticker blurred). The fan now stands upright, gripped at the bottom of its frame by a spring clamp that rests on the table, instead of lying flat on the half guard (S41). Both faces are now in open air, so the normal state has no blocked airflow and the blocked-intake fault is a clear change.
+  - Airflow, checked with the fan running: the exhaust is the face with the motor struts, where the breadboard is stuck (the usual layout for an axial fan); the intake is the other face, which has nothing on it. The blocked-intake fault will be a piece of stiff card taped over that intake face.
+  - The guard stays half on, half off, as in S41.
+  - Unchanged from S41: the BMI160 breakout sits in the mini breadboard, stuck by its foam backing to the exhaust face; the fan runs from its own USB charger; the jumper wires run in a loop from the board to the breadboard.
+  - To keep the same for every recording: where and how hard the clamp grips the frame (its jaws damp some vibration, which is fine as long as it doesn't change). Also check before recording that the breakout is firmly seated, so it can't wobble on its pins, and tape the jumper loop down between board and fan so it can't swing.
 
 ### Next
 

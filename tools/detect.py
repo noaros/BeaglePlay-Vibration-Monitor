@@ -10,7 +10,7 @@ Every window (5 s by default) of 3-axis data gets one verdict:
             RUN_RATIO times the median level of that band.
   blocked   the airflow noise, the median PSD over 300-420 Hz (x+y+z), is
             below the threshold. Blocking the intake cuts the air through
-            the fan and with it this broadband noise (LOG.md S49).
+            the fan and with it this broadband noise (LOG.md S50).
   normal    otherwise.
 
 The median ignores the few fan orders that fall in the band (6x-8x), so the
@@ -36,7 +36,7 @@ NFFT = 1024          # 1.58 Hz bins
 BAND = (300.0, 420.0)
 ROT = (40.0, 60.0)
 RUN_RATIO = 30.0
-THRESHOLD = 1.7e-5   # (m/s^2)^2/Hz, from S50 (--evaluate on series 2)
+THRESHOLD = 1.77e-5  # (m/s^2)^2/Hz, from S51 (--evaluate on the S50 session)
 
 
 def load(path):

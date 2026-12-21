@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PC check: does a small autoencoder trained only on normal data flag the
-blocked intake? (LOG.md S53)
+blocked intake? (LOG.md, after S51)
 
-    ae_check.py [--window 5] [--bands 16] [--normals all|paired] [--seed 0]
+    ae_check.py [--window 5] [--bands 16] [--normals all|session] [--seed 0]
 
 Input per window: Welch PSD (1024-point Hann, 50% overlap, x+y+z, as in
 detect.py), reduced to equal-width bands over 5-809 Hz by the median within each band
@@ -36,14 +36,15 @@ MARGIN = 1.0
 FMIN, FMAX = 5.0, 809.0
 
 # Settled normal running: (file, first second, last second). The switch-on
-# recordings are settled after about 190 s (cold, S51) and 100 s (warm, S52).
-NORMAL = [('s2-normal-1', 0, None), ('s2-normal-2', 0, None),
-          ('s2-normal-3', 0, None), ('s2-normal-cold-long', 190, None),
+# recordings are settled after about 190 s (cold, S48) and 100 s (warm, S49).
+NORMAL = [('s2-eve-normal-1', 0, None), ('s2-eve-normal-2', 0, None),
+          ('s2-eve-normal-3', 0, None), ('s2-eve-normal-4', 0, None),
+          ('s2-normal-cold-long', 190, None),
           ('s2-normal-warm-start', 100, None)]
 SPINUP = [('s2-normal-cold-long', 5, 190), ('s2-normal-warm-start', 15, 100)]
-BLOCKED = [('s2-blocked-1', 0, None), ('s2-blocked-2', 0, None),
-           ('s2-blocked-3', 0, None)]
-FANOFF = [('s2-fan-off', 0, None)]
+BLOCKED = [('s2-eve-blocked-1', 0, None), ('s2-eve-blocked-2', 0, None),
+           ('s2-eve-blocked-3', 0, None)]
+FANOFF = [('s2-eve-fan-off', 0, None)]
 
 
 STAT = np.median
@@ -122,14 +123,14 @@ def main():
     ap.add_argument('--stat', choices=['median', 'mean'], default='median')
     ap.add_argument('--fmin', type=float, default=FMIN)
     ap.add_argument('--scale', choices=['db', 'sd'], default='db')
-    ap.add_argument('--normals', choices=['all', 'paired'], default='all',
-                    help='paired: only the normal recordings made with the '
-                         'blocked ones, same session (S53)')
+    ap.add_argument('--normals', choices=['all', 'session'], default='all',
+                    help='session: only the normal recordings made with the '
+                         'blocked ones, in the same session')
     args = ap.parse_args()
     STAT = np.median if args.stat == 'median' else np.mean
     FMIN = args.fmin
-    if args.normals == 'paired':
-        NORMAL = NORMAL[:3]
+    if args.normals == 'session':
+        NORMAL = NORMAL[:4]
 
     def load(spec):
         return [windows(n, t0, t1, args.window, args.bands)
@@ -153,7 +154,7 @@ def main():
         # Threshold from normal data only: score each training recording
         # with a model trained on the other training recordings, take the
         # highest score. The highest score on the model's own training
-        # windows is far too low (S53).
+        # windows is far too low.
         thr = MARGIN * max(train(tr[:i] + tr[i + 1:], args)(tr[i][0]).max()
                            for i in range(len(tr)))
         ptr = np.concatenate([p for _, p in tr]).max() * MARGIN

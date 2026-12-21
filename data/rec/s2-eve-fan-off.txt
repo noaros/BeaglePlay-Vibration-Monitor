@@ -1,8 +1,8 @@
-label=s2-blocked-2
+label=s2-eve-fan-off
+start_utc=2018-03-09T14:31:55Z (board clock, not set)
 samples=48000
 format=s16le x y z, 6 bytes per sample
-odr_nominal_hz=1600 (measured 1617.8)
+odr_nominal_hz=1600
 accel_scale_m_s2=0.000598
 hwfifo_watermark=64
 overflow_warnings=0
-state=fan on, intake partly blocked (series 2, repeat)

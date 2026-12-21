@@ -1,0 +1,11 @@
+Slices of s2-eve-cold-long.bin (2,880,000 samples, about 1,780 s at the real 1617.8 Hz; the whole file stays on the board, too slow to fetch over serial).
+Each slice was cut on the board with dd bs=6 (one sample per block): skip = start_s * 1617.8, rounded down.
+Fan off about 1 h before; recording started with the fan off, switched on within the first 5 s; intake open; nothing touched.
+file start_s skip_samples count_samples md5
+s2-eve-cold-long-0000s.bin 0 0 485340 6f42dc06bae809cccd81bc6aacebbdd0
+s2-eve-cold-long-0420s.bin 420 679476 48534 307a62d85b7ac4e12abdfe712487a9ae
+s2-eve-cold-long-0600s.bin 600 970680 48534 b7cb1ba7c8066e5afe20b5f2db545bb0
+s2-eve-cold-long-0900s.bin 900 1456020 48534 4719e8a642bcfb262b5f1dfb9cb443e6
+s2-eve-cold-long-1200s.bin 1200 1941360 48534 ed0a2ae5e7da155e35bb67912a0a358f
+s2-eve-cold-long-1500s.bin 1500 2426700 48534 0d24990205c641501a9854fc561c1edf
+s2-eve-cold-long-1750s.bin 1750 2831150 48534 b65ee707d0ec9932789f436828c5dd23

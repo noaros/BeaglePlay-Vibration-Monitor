@@ -19,7 +19,7 @@ windows of the other recordings, set the alarm threshold at the highest
 score that a model trained on the rest gives each training recording
 (inner leave-one-out) times MARGIN, and score the left-out recording, the blocked
 recordings, the fan-off recording and the spin-ups after switch-on (P25),
-none of which the model saw. The rotation-peak baseline (README) gets the
+and the windows after a restart (S52), none of which the model saw. The rotation-peak baseline (README) gets the
 same treatment: its score is the PSD peak in 40-60 Hz, with the threshold at
 the highest training value times MARGIN.
 """
@@ -45,6 +45,11 @@ SPINUP = [('s2-normal-cold-long', 5, 190), ('s2-normal-warm-start', 15, 100)]
 BLOCKED = [('s2-eve-blocked-1', 0, None), ('s2-eve-blocked-2', 0, None),
            ('s2-eve-blocked-3', 0, None)]
 FANOFF = [('s2-eve-fan-off', 0, None)]
+# After a restart following 1 h off (S52): the 30 s slices from 7 min on and
+# the check 62 min after switch-on. The rotation peak there is 3-4x that of
+# the normal recordings above (P26).
+RESTART = [(f's2-eve-cold-long-{t:04d}s', 0, None)
+           for t in (420, 600, 900, 1200, 1500, 1750)] + [('s2-eve-check-1', 0, None)]
 
 
 STAT = np.median
@@ -115,11 +120,13 @@ def train(recs, args):
 
 
 def main():
-    global STAT, FMIN, NORMAL
+    global STAT, FMIN, NORMAL, MARGIN
     ap = argparse.ArgumentParser()
     ap.add_argument('--window', type=float, default=5.0)
     ap.add_argument('--bands', type=int, default=16)
     ap.add_argument('--seed', type=int, default=0)
+    ap.add_argument('--margin', type=float, default=MARGIN,
+                    help='alarm threshold = margin x the normal-only rule')
     ap.add_argument('--stat', choices=['median', 'mean'], default='median')
     ap.add_argument('--fmin', type=float, default=FMIN)
     ap.add_argument('--scale', choices=['db', 'sd'], default='db')
@@ -129,6 +136,7 @@ def main():
     args = ap.parse_args()
     STAT = np.median if args.stat == 'median' else np.mean
     FMIN = args.fmin
+    MARGIN = args.margin
     if args.normals == 'session':
         NORMAL = NORMAL[:4]
 
@@ -138,6 +146,8 @@ def main():
 
     normal, spinup = load(NORMAL), load(SPINUP)
     blocked, fanoff = load(BLOCKED), load(FANOFF)
+    xr = np.vstack([f for f, _ in load(RESTART)])
+    pr = np.concatenate([p for _, p in load(RESTART)])
     xb = np.vstack([f for f, _ in blocked])
     pb = np.concatenate([p for _, p in blocked])
 
@@ -172,7 +182,9 @@ def main():
                    [(s(xb) > thr).sum(), len(xb)]]
         tot[1] += [[(pn > ptr).sum(), len(pn)], [(pb > ptr).sum(), len(pb)]]
         print(f'{"":22s} scores: held-out normal max {s(fn).max():.3f}, '
-              f'blocked min {s(xb).min():.3f} median {np.median(s(xb)):.3f}')
+              f'blocked min {s(xb).min():.3f} median {np.median(s(xb)):.3f}; '
+              f'after restart: flagged {cnt(xr)}, max {s(xr).max():.3f}; '
+              f'rotation peak flags {(pr > ptr).sum()}/{len(pr)}')
     for j, lbl in enumerate(['autoencoder', 'rotation peak']):
         print(f'{lbl}: false alarms {tot[j, 0, 0]}/{tot[j, 0, 1]} '
               f'held-out normal windows, blocked caught '

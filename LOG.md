@@ -423,6 +423,17 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Live, laptop off the table, started with the fan off, then switched on: 3 "fan off" windows, 36 "waiting" (spin-up up to 5.9), then 33 settled windows, all normal (0.06–0.17), no ALARM. Rotation peak steady at 7.0–7.5e-3. 0 FIFO overflows; features 6.4 ms, model 1.4 ms, CPU 0.84 s user + 5.5 s system over 360 s, 28 MB.
   - Applied to S62, the rule gives no ALARM either: run 1's pair is only 2 in a row and run 2's are not consecutive. The hold from the start was checked on the PC only; live, the fan was off at start.
 
+- **S65.** Ran each fault live on the board with `vibmon -v -w 0` (fan running and settled since S64, laptop off the table, mount unchanged since S47), 60 s (12 windows) per state, started about 20 s after each change: the blocked intake (index card taped over part of the intake, as S50), then the blade rub (zip tie slid into the guard gap to the stop, as S55), then normal again with both removed. The outputs of S62–S65 are saved in `data/live/`.
+
+    | State | Model FAULT | ALARM from | Scores | Baseline FAULT | Rotation |
+    |---|---|---|---|---|---|
+    | Blocked intake | 12/12 | 15 s | 0.49–1.00 | 0/12 | 50.6 Hz |
+    | Blade rub | 12/12 | 15 s | 40–85 | 0/12 | 52.1 Hz |
+    | Normal after | 0/12 | none | 0.11–0.26 | 0/12 | 50.6 Hz |
+
+  - The blocked margin is as small live as in S58: the lowest blocked window is 1.06× the threshold (Next). The rub is 86× and up.
+  - 0 FIFO overflows; features 6.4 ms, model 1.4–1.5 ms per window; CPU about 1.3 s per 60 s (2% of one core); 28–29 MB maximum resident.
+
 ### Problems
 
 - **P28. The rub's strength changes from one insertion to the next.** Found in S55.
@@ -464,7 +475,7 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
-- The board program runs live with the ALARM rule (S61–S64). Next: run it live with each fault (blocked intake, blade rub), with `-v`.
+- The board program catches both faults live and stays quiet on normal running (S61–S65). Still to do for the README's results: the FIFO-vs-no-FIFO sample loss and jitter numbers, the false-alarm rate over a longer run, and tests on another day (below).
 - Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one: the lowest blocked score is 1.3× the threshold, S58), and on a fan off for hours, to see whether S48 and S52 repeat.
 - Fold `ae_check.py` into `train.py` or retire it; `train.py` now holds the model and the evaluation.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.

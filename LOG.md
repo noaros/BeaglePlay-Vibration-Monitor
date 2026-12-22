@@ -340,7 +340,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Symptom: single 5 s windows score 1.5–3.8, far above the threshold, with the 5–55 Hz band 4.7–7.2 dB above normal and the other bands near normal: one in `s2-eve-restart-0` (S54) and three at 165–185 s in `s2-normal-warm-start` (S49), the windows that broke `--normals all` in S53.
   - Cause: something brief reaching the sensor through the table. The keyboard stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
   - Effect: false alarms on single windows, and normal training data that contains such bursts pushes the threshold up until the blocked intake falls under it (S53).
-  - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the keyboard on the fan's table but no typing remembered. So typing is not confirmed as the cause; anything reaching the table may do it. The room's HVAC also turns on and off; a fan or compressor starting or stopping could reach the table through the floor in this band. Not checked against when it ran.
+  - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the keyboard on the fan's table but no typing remembered. So the cause is not known: typing is not confirmed, and anything reaching the table may do it. One guess, not checked: the room's HVAC, which turns on and off.
   - Status: open. Keep the keyboard off the fan's table, and nothing else touching it, while recording; leave the S49 burst windows out of training. For the board program, a verdict that needs two windows in a row would ignore single bursts, but not the three in a row of S56.
 
 ## 2026-12-22
@@ -384,7 +384,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- Record with the keyboard, and anything else, off the fan's table (P27; it stayed on the table in S55), and note when the HVAC switches on or off, to see whether the 5–55 Hz bursts line up with it.
+- Record with the keyboard, and anything else, off the fan's table (P27; it stayed on the table in S55); note anything that happens in the room during a recording (the HVAC switching, for one), to look for what lines up with the 5–55 Hz bursts.
 - Decide how the board program handles a switch-on (P25): hold verdicts until about 2 min after the rotation line appears, or add the speed to the model's input.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
 - Train the model, quantize to int8, export to ONNX.

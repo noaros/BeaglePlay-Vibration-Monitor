@@ -341,7 +341,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: something brief reaching the sensor through the table. The keyboard stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
   - Effect: false alarms on single windows, and normal training data that contains such bursts pushes the threshold up until the blocked intake falls under it (S53).
   - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the keyboard on the fan's table but no typing remembered. So the cause is not known: typing is not confirmed, and anything reaching the table may do it. One guess, not checked: the room's HVAC, which turns on and off.
-  - Checked in S57: with the keyboard and everything else off the table, 20 windows show no bursts (5–55 Hz within 0.4 dB of S50) and none is flagged at margin 3. This points to things on or touching the table; it doesn't pin down which.
+  - Checked in S57: with the keyboard and everything else off the table, 20 windows show no bursts (5–55 Hz within 0.4 dB of S50) and none is flagged at margin 3. This points to things on or touching the table, but the HVAC didn't come on during S57, so it remains possible; neither is pinned down.
   - Status: open. Keep the keyboard off the fan's table, and nothing else touching it, while recording; leave the S49 burst windows out of training. For the board program, a verdict that needs two windows in a row would ignore single bursts, but not the three in a row of S56.
 
 ## 2026-12-22
@@ -375,7 +375,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **S57.** Recorded normal running with the keyboard, and everything else, off the fan's table (P27). Mount unchanged (S47); the fan had been running for hours; nothing touched during the recordings. Four 30 s recordings back to back, started 20 s after the table was cleared: `s2-kboff-normal-1` to `-4`. 0 overflows, md5 matching.
   - Scored as in S56 (autoencoder trained on S50's four normal recordings, 5 s windows, seeds 0–3): **0/20 windows flagged at margin 3** in every seed; at margin 1, 1–13/20 depending on the seed, with scores 0.05–0.18 against thresholds of 0.10–0.15, the same day-to-day spread as S56.
   - No bursts: the 5–55 Hz band stays within −0.4 to +0.2 dB of S50's normal mean in every window, and the other bands within −0.6 to +0.9 dB. The rotation peak is 8.0–8.5e-3 in every window (S50's highest: 19.3e-3).
-  - So with the table clear, the false alarms of S56 don't appear (→ P27). Four recordings, about 2 min, are too few to rule out a cause from outside the table.
+  - Nothing happened in the room during the recordings, and the HVAC didn't come on (user).
+  - So with the table clear, the false alarms of S56 don't appear (→ P27). But since the HVAC stayed off, it is not ruled out; four recordings, about 2 min, are too few to rule out any cause from outside the table.
 
 
 ### Problems

@@ -340,15 +340,53 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Symptom: single 5 s windows score 1.5–3.8, far above the threshold, with the 5–55 Hz band 4.7–7.2 dB above normal and the other bands near normal: one in `s2-eve-restart-0` (S54) and three at 165–185 s in `s2-normal-warm-start` (S49), the windows that broke `--normals all` in S53.
   - Cause: something brief reaching the sensor through the table. The keyboard stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
   - Effect: false alarms on single windows, and normal training data that contains such bursts pushes the threshold up until the blocked intake falls under it (S53).
-  - Status: open. Keep the keyboard off the fan's table, or stop typing, while recording; leave the S49 burst windows out of training; for the board program, a verdict that needs two windows in a row would ignore single bursts.
+  - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the keyboard on the fan's table but no typing remembered. So typing is not confirmed as the cause; anything reaching the table may do it. The room's HVAC also turns on and off; a fan or compressor starting or stopping could reach the table through the floor in this band. Not checked against when it ran.
+  - Status: open. Keep the keyboard off the fan's table, and nothing else touching it, while recording; leave the S49 burst windows out of training. For the board program, a verdict that needs two windows in a row would ignore single bursts, but not the three in a row of S56.
+
+## 2026-12-22
+
+### Steps
+
+- **S55.** Recorded the second fault, blade rub, with the series 2 mount unchanged (S47). The board first came up from the eMMC and was restarted with USR held (P18); fan warm (about 10 min running), recordings 30 s, at least 20 s after each change, 0 overflows, md5 matching.
+  - The rub: a piece of cut zip tie, about 4 mm wide, slid all the way in through a gap in the half guard on the intake face and pulled all the way out again, the frame steadied by hand each time. It lies flat across the whole frame opening with its toothed side toward the blades, which strike its flat face; how much of each blade it touches is not known. With it in, the fan gives a loud buzz. A cut index card was considered first and dropped: wider, so it would also block the intake (S50) and mix the two faults. No visible wear on the tie after the session.
+  - Trial pair first, `s2-rub-trial-normal` then `s2-rub-trial-rub`, then the series with the tie still in: `s2-rub-1`, `s2-rub-normal-1`, `s2-rub-2`, `s2-rub-normal-2`, `s2-rub-3`, `s2-rub-normal-3`. The keyboard stayed on the fan's table (→ P27).
+  - Per 5 s window, bands as 16 equal-width medians over 5–809 Hz against the mean of the four normal recordings of the day:
+
+    | Recording | Speed (Hz) | Rotation peak, 1e-3 (m/s²)²/Hz | Blade-pass (540–590 Hz) peak, 1e-5 | Bands vs normal (dB) |
+    |---|---|---|---|---|
+    | `s2-rub-trial-normal` | 50.9–51.2 | 9–10 | 3.4–6.3 | −1.4 to +1.0 |
+    | `s2-rub-normal-1` | 50.1–50.3 | 14–15 | 7.6–9.5 | −0.9 to +0.1 |
+    | `s2-rub-normal-2` | 50.5–51.0 | 7–8 | 4.9–7.3 | −1.6 to +0.3 |
+    | `s2-rub-normal-3` | 50.7–51.3 | 7–8 | 6.7–7.5 | −0.3 to +3.1 |
+    | `s2-rub-trial-rub` | 52.4–52.5 | 12 | 600–820 | +0.9 to +16.2 |
+    | `s2-rub-1` | 52.0–52.2 | 13–14 | 1,100–1,700 | +0.4 to +13.9 |
+    | `s2-rub-2` | 50.9–51.3 | 7–9 | 2,100–4,000 | +7.1 to +19.4 |
+    | `s2-rub-3` | 52.5–52.6 | 7 | 620–1,000 | +1.3 to +14.9 |
+
+  - The mount held: the normal recordings agree within about 1 dB in every band except 5–55 Hz (bursts, see S56), and the day's normal mean is within 0.7 dB of S50's above 55 Hz (−1.5 dB at 5–55 Hz). The rotation peak stayed at S50's level (7–15e-3), no jump as in P26.
+  - The rub raises every band, most above 400 Hz, and makes blade-pass 100–500× stronger. Its strength changes between insertions although the buzz sounded the same (→ P28).
+  - The speed rose 1.4–1.9 Hz with the tie in, as with the block (S50), except in `s2-rub-2`, the strongest rub, where it stayed in the normal range. Not explained. The 300–420 Hz airflow noise can't show whether the tie also blocks air: the rub's broadband noise raises it 2–10× (so `detect.py`, which looks for a drop there, calls every rub window `normal`).
+- **S56.** Scored the day's recordings with the autoencoder of S53 trained on S50's four normal recordings only (threshold from them by leave-one-out, as in S53; 5 s windows, seeds 0–3). This is also the first test of the model on another day.
+  - Rub: **20/20 windows caught** in every seed and at margin 1 and 3; scores 52–196 against a threshold of 0.10–0.15 (margin 1). The rotation-peak baseline: 0/20.
+  - The day's normal windows: 5/20 flagged at margin 3 (10–12/20 at margin 1), the baseline 0/20. Three are bursts in the 5–55 Hz band with the rest within about 1 dB of S50: the first 5 s of `s2-rub-normal-1` (+5.2 dB, score 2.2) and 5–20 s of `s2-rub-normal-3` (+3.2, +6.6, +7.3 dB; scores 0.9–4.0). → P27. The other two are the first two windows of `s2-rub-trial-normal`, with +1.2 to +2.5 dB at 256, 557 and 758 Hz; not explained.
+  - The rest of the day's normal windows score 0.05–0.22, many of them above the margin 1 threshold: the day-to-day spread is larger than the spread within S50, which margin 3 covers here.
+  - Script for this check: not committed (a few lines on top of `tools/ae_check.py`); to be folded into it when the training set is redone.
+
+### Problems
+
+- **P28. The rub's strength changes from one insertion to the next.** Found in S55.
+  - Symptom: with the zip tie slid all the way in each time and the same buzz by ear, the bands rose 7–19 dB in `s2-rub-2` but 1–15 dB in `s2-rub-3`, and blade-pass varied 6×.
+  - Cause: not known. Likely how the tie sits in the guard gap (angle, twist, how far it bows toward the blades), which sliding it in to the stop doesn't fix.
+  - Effect: the rub is one fault at a spread of strengths, not one level. All four are far above the autoencoder's threshold (S56), so detection is unaffected; it matters for any claim about how light a rub can be caught.
+  - Status: open. A lighter rub, with the tie pulled partly back, would test how much margin there is.
 
 ### Next
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- Record with the keyboard off the fan's table (P27).
+- Record with the keyboard, and anything else, off the fan's table (P27; it stayed on the table in S55), and note when the HVAC switches on or off, to see whether the 5–55 Hz bursts line up with it.
 - Decide how the board program handles a switch-on (P25): hold verdicts until about 2 min after the rotation line appears, or add the speed to the model's input.
-- Record the second fault: blade rub, a flexible strip on its own stand, not touching the fan's frame or clamp, lightly touching the blade tips (decided 2026-12-22, replacing the planned imbalance). Why: an added imbalance shows mainly in the rotation line, which the band medians skip and which changes up to 4× between runs on its own (P26), so it would need to be large, or the model's input would need the order levels and enough runs to learn their spread. A rub should add impacts at blade-pass and broadband energy in the bands the model already uses. Not yet measured. The cost: the rotation-peak baseline probably misses the rub too, so the write-up must say it is a rotation-peak threshold and why it misses. Watch for strip wear and uneven contact through a session.
+- Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
 - Train the model, quantize to int8, export to ONNX.
 - On the board: one C program reading the FIFO stream, computing the model's input, running it with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
 - Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one, S53), and on a fan off for hours, to see whether S48 and S52 repeat.

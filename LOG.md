@@ -341,6 +341,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: something brief reaching the sensor through the table. The keyboard stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
   - Effect: false alarms on single windows, and normal training data that contains such bursts pushes the threshold up until the blocked intake falls under it (S53).
   - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the keyboard on the fan's table but no typing remembered. So the cause is not known: typing is not confirmed, and anything reaching the table may do it. One guess, not checked: the room's HVAC, which turns on and off.
+  - Checked in S57: with the keyboard and everything else off the table, 20 windows show no bursts (5–55 Hz within 0.4 dB of S50) and none is flagged at margin 3. This points to things on or touching the table; it doesn't pin down which.
   - Status: open. Keep the keyboard off the fan's table, and nothing else touching it, while recording; leave the S49 burst windows out of training. For the board program, a verdict that needs two windows in a row would ignore single bursts, but not the three in a row of S56.
 
 ## 2026-12-22
@@ -371,6 +372,11 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - The day's normal windows: 5/20 flagged at margin 3 (10–12/20 at margin 1), the baseline 0/20. Three are bursts in the 5–55 Hz band with the rest within about 1 dB of S50: the first 5 s of `s2-rub-normal-1` (+5.2 dB, score 2.2) and 5–20 s of `s2-rub-normal-3` (+3.2, +6.6, +7.3 dB; scores 0.9–4.0). → P27. The other two are the first two windows of `s2-rub-trial-normal`, with +1.2 to +2.5 dB at 256, 557 and 758 Hz; not explained.
   - The rest of the day's normal windows score 0.05–0.22, many of them above the margin 1 threshold: the day-to-day spread is larger than the spread within S50, which margin 3 covers here.
   - Script for this check: not committed (a few lines on top of `tools/ae_check.py`); to be folded into it when the training set is redone.
+- **S57.** Recorded normal running with the keyboard, and everything else, off the fan's table (P27). Mount unchanged (S47); the fan had been running for hours; nothing touched during the recordings. Four 30 s recordings back to back, started 20 s after the table was cleared: `s2-kboff-normal-1` to `-4`. 0 overflows, md5 matching.
+  - Scored as in S56 (autoencoder trained on S50's four normal recordings, 5 s windows, seeds 0–3): **0/20 windows flagged at margin 3** in every seed; at margin 1, 1–13/20 depending on the seed, with scores 0.05–0.18 against thresholds of 0.10–0.15, the same day-to-day spread as S56.
+  - No bursts: the 5–55 Hz band stays within −0.4 to +0.2 dB of S50's normal mean in every window, and the other bands within −0.6 to +0.9 dB. The rotation peak is 8.0–8.5e-3 in every window (S50's highest: 19.3e-3).
+  - So with the table clear, the false alarms of S56 don't appear (→ P27). Four recordings, about 2 min, are too few to rule out a cause from outside the table.
+
 
 ### Problems
 
@@ -384,7 +390,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- Record with the keyboard, and anything else, off the fan's table (P27; it stayed on the table in S55); note anything that happens in the room during a recording (the HVAC switching, for one), to look for what lines up with the 5–55 Hz bursts.
+- Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
 - Train the model, quantize to int8, export to ONNX.

@@ -11,8 +11,8 @@ IMAGE_INSTALL += " \
     kernel-module-rtc-ti-k3 \
 "
 
-# ONNX Runtime's C API for the board program (shared library only).
-IMAGE_INSTALL += "onnxruntime"
+# The board program (src/vibmon.c) and ONNX Runtime, which it runs the model with.
+IMAGE_INSTALL += "onnxruntime vibmon"
 
 # Room for recordings and the board program: 512 MB free on / (core-image-minimal
 # leaves only a few MB).

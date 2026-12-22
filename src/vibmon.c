@@ -2,7 +2,7 @@
  * vibmon: the fan monitor that runs on the board.
  *
  *     vibmon [-m model.onnx] [-c ae.json] [-f recording.bin] [-n windows]
- *            [-w hold_seconds] [-F]
+ *            [-w hold_seconds] [-a windows] [-v] [-F]
  *
  * Reads accel X, Y, Z from the BMI160's hardware FIFO at 1600 Hz (set up as
  * tools/record.sh does), or from a recording made by record.sh (-f), and
@@ -10,12 +10,18 @@
  *
  *   fan off   no rotation line: the strongest PSD bin in 40-60 Hz is less
  *             than 30 times the median of that band (as tools/detect.py).
- *   waiting   the fan was switched on less than hold_seconds ago (default
- *             180): spin-up looks like a fault to the model (LOG.md P25).
- *             Only after a fan-off window has been seen; at start the fan
- *             is taken to be settled.
+ *   waiting   the fan was switched on, or the program started, less than
+ *             hold_seconds ago (default 180; -w 0 for none): spin-up looks
+ *             like a fault to the model (LOG.md P25). With -f the recording
+ *             is taken to start settled, so only a switch-on in it holds.
  *   normal / FAULT
- *             the autoencoder's score against the threshold in ae.json.
+ *             the autoencoder's score against the threshold in ae.json,
+ *             for this window alone.
+ *
+ * ALARM in the next column once that many windows in a row (-a, default 3)
+ * are FAULT: the faults flag every window, normal running gives the odd
+ * single flagged window (LOG.md P33). -v adds the 16 model inputs to each
+ * line.
  *
  * Next to it, the rotation-peak baseline: the strongest PSD bin in 40-60 Hz
  * against its own threshold in ae.json.
@@ -513,7 +519,8 @@ static int read_window(int fd, double (*x)[3], int n)
 static void usage(void)
 {
 	fprintf(stderr, "usage: vibmon [-m model.onnx] [-c ae.json] "
-		"[-f recording.bin] [-n windows] [-w hold_seconds] [-F]\n");
+		"[-f recording.bin] [-n windows] [-w hold_seconds] [-a windows] "
+		"[-v] [-F]\n");
 	exit(2);
 }
 
@@ -523,23 +530,30 @@ int main(int argc, char **argv)
 	const char *conf = "/usr/share/vibmon/ae.json";
 	const char *file = NULL;
 	double hold = 180, hold_until = -1, t = 0, tf = 0, tm = 0;
-	int max = 0, print_feat = 0, opt, fd, n, w = 0, nae = 0, nbase = 0;
-	int judged = 0, ov_total = 0, seen_off = 0, was_running = 1;
+	int max = 0, print_feat = 0, verbose = 0, opt, fd, n, w = 0, nae = 0;
+	int nbase = 0, judged = 0, ov_total = 0, seen_off, was_running;
+	int alarm_after = 3, run = 0, nalarm = 0, nalarms = 0;
 	double (*x)[3], p[NBIN];
 	struct rusage ru;
 
-	while ((opt = getopt(argc, argv, "m:c:f:n:w:Fh")) != -1)
+	while ((opt = getopt(argc, argv, "m:c:f:n:w:a:vFh")) != -1)
 		switch (opt) {
 		case 'm': model = optarg; break;
 		case 'c': conf = optarg; break;
 		case 'f': file = optarg; break;
 		case 'n': max = atoi(optarg); break;
 		case 'w': hold = atof(optarg); break;
+		case 'a': alarm_after = atoi(optarg); break;
+		case 'v': verbose = 1; break;
 		case 'F': print_feat = 1; break;
 		default: usage();
 		}
-	if (optind != argc)
+	if (optind != argc || alarm_after < 1)
 		usage();
+	/* Live, the fan may have just been switched on: hold from the start,
+	 * as after a fan-off window. A recording is taken to start settled. */
+	seen_off = !file;
+	was_running = !!file;
 
 	load_settings(conf);
 	fft_init();
@@ -564,10 +578,13 @@ int main(int argc, char **argv)
 
 	if (!print_feat)
 		printf("# window %.0f s; model threshold %.3f, rotation-peak "
-		       "threshold %.2e; hold %.0f s after switch-on\n"
-		       "#    t  verdict   score  rot Hz  rot peak  baseline  "
-		       "feat ms  model ms\n",
-		       window_s, threshold, rot_thr, hold);
+		       "threshold %.2e; hold %.0f s after switch-on%s; alarm "
+		       "after %d FAULT windows in a row\n"
+		       "#    t  verdict   score  alarm  rot Hz  rot peak  "
+		       "baseline  feat ms  model ms%s\n",
+		       window_s, threshold, rot_thr, hold,
+		       file ? "" : " and start", alarm_after,
+		       verbose ? "  16 log10 band medians" : "");
 	fflush(stdout);
 
 	while ((!max || w < max) && read_window(fd, x, n)) {
@@ -584,6 +601,7 @@ int main(int argc, char **argv)
 		w++;
 		t = w * window_s;       /* end of this window, s */
 		ov_total += ov;
+		tf += t1 - t0;
 
 		if (print_feat) {
 			int b;
@@ -599,13 +617,16 @@ int main(int argc, char **argv)
 			base = "-";
 			seen_off = 1;
 			was_running = 0;
+			run = 0;
+			printf("%6.0f  %-10s %6s  %-5s  %6s  %8.2e  %-8s  %7.2f  "
+			       "%8s", t, verdict, "-", "-", "-", f.peak, base,
+			       (t1 - t0) * 1e3, "-");
 		} else {
 			if (!was_running && seen_off)
 				hold_until = t - window_s + hold;
 			was_running = 1;
 			score = model_score(f.bands);
 			t2 = now();
-			tf += t1 - t0;
 			tm += t2 - t1;
 			judged++;
 			if (t <= hold_until) {
@@ -613,23 +634,28 @@ int main(int argc, char **argv)
 					 hold_until - t);
 				verdict = vbuf;
 				base = "-";
+				run = 0;
 			} else {
 				verdict = score > threshold ? "FAULT" : "normal";
 				base = f.peak > rot_thr ? "FAULT" : "normal";
 				nae += score > threshold;
 				nbase += f.peak > rot_thr;
+				run = score > threshold ? run + 1 : 0;
+				nalarm += run >= alarm_after;
+				nalarms += run == alarm_after;
 			}
-			printf("%6.0f  %-10s %6.3f  %6.1f  %8.2e  %-8s  %7.2f  %8.3f",
-			       t, verdict, score, f.peak_hz, f.peak, base,
-			       (t1 - t0) * 1e3, (t2 - t1) * 1e3);
-			if (ov)
-				printf("  %d FIFO overflow(s)", ov);
-			printf("\n");
-			fflush(stdout);
-			continue;
+			printf("%6.0f  %-10s %6.3f  %-5s  %6.1f  %8.2e  %-8s  %7.2f  "
+			       "%8.3f", t, verdict, score,
+			       run >= alarm_after ? "ALARM" : "-", f.peak_hz,
+			       f.peak, base, (t1 - t0) * 1e3, (t2 - t1) * 1e3);
 		}
-		printf("%6.0f  %-10s %6s  %6s  %8.2e  %-8s", t, verdict, "-",
-		       "-", f.peak, base);
+		if (verbose) {
+			int b;
+
+			printf(" ");
+			for (b = 0; b < BANDS; b++)
+				printf(" %.3f", f.bands[b]);
+		}
 		if (ov)
 			printf("  %d FIFO overflow(s)", ov);
 		printf("\n");
@@ -640,11 +666,11 @@ int main(int argc, char **argv)
 		device_stop();
 	if (!print_feat) {
 		getrusage(RUSAGE_SELF, &ru);
-		printf("# %d windows, %d judged: model FAULT %d, baseline FAULT "
-		       "%d; mean feat %.2f ms, model %.3f ms; CPU %.2f s user "
-		       "%.2f s sys over %.0f s; max RSS %ld KB; FIFO overflows "
-		       "%d\n", w, judged, nae, nbase,
-		       judged ? tf / judged * 1e3 : 0,
+		printf("# %d windows, model run on %d: FAULT %d, ALARM %d "
+		       "windows (%d alarms), baseline FAULT %d; mean feat %.2f "
+		       "ms, model %.3f ms; CPU %.2f s user %.2f s sys over %.0f "
+		       "s; max RSS %ld KB; FIFO overflows %d\n", w, judged, nae,
+		       nalarm, nalarms, nbase, w ? tf / w * 1e3 : 0,
 		       judged ? tm / judged * 1e3 : 0,
 		       ru.ru_utime.tv_sec + ru.ru_utime.tv_usec * 1e-6,
 		       ru.ru_stime.tv_sec + ru.ru_stime.tv_usec * 1e-6, t,

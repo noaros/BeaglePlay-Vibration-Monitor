@@ -4,3 +4,4 @@ meta-arm/
 meta-ti/
 meta-openembedded/
 meta-arago/
+.venv/

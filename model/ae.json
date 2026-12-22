@@ -1,0 +1,53 @@
+{
+ "threshold": 0.4673260110366099,
+ "margin": 3.0,
+ "seeds": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "window_s": 5.0,
+ "fs_hz": 1617.8,
+ "nfft": 1024,
+ "overlap": 0.5,
+ "window_fn": "hann",
+ "band_edges_hz": [
+  5.0,
+  55.25,
+  105.5,
+  155.75,
+  206.0,
+  256.25,
+  306.5,
+  356.75,
+  407.0,
+  457.25,
+  507.5,
+  557.75,
+  608.0,
+  658.25,
+  708.5,
+  758.75,
+  809.0
+ ],
+ "band_stat": "median of x+y+z PSD bins, then log10",
+ "psd_units": "(m/s^2)^2/Hz",
+ "accel_scale_m_s2": 0.000598,
+ "rotation_band_hz": [
+  40.0,
+  60.0
+ ],
+ "rotation_peak_threshold": 0.05794222346654216,
+ "train": [
+  "s2-eve-normal-1",
+  "s2-eve-normal-2",
+  "s2-eve-normal-3",
+  "s2-eve-normal-4",
+  "s2-kboff-normal-1",
+  "s2-kboff-normal-2",
+  "s2-kboff-normal-3",
+  "s2-kboff-normal-4"
+ ]
+}

@@ -379,6 +379,26 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - So with the table clear, the false alarms of S56 don't appear (→ P27). But since the HVAC stayed off, it is not ruled out; four recordings, about 2 min, are too few to rule out any cause from outside the table.
 
 
+- **S58.** Trained the model for the board and exported it to ONNX, float and int8: `tools/train.py` (run with `.venv/bin/python`; the venv adds `onnx` 1.24 and `onnxruntime` 1.32 to the system numpy, no torch). Outputs in `model/`: `ae.onnx` (17 KB), `ae_int8.onnx` (25 KB; bigger than the float file because the quantize/dequantize scales outweigh the saving on weights this small), `ae.json` (threshold and feature settings for the board program).
+  - Features and model as in S53: 5 s windows, 16 band medians over 5–809 Hz, log10, dense 16 → 16 → 4 → 16 → 16 trained in numpy. The ONNX graph takes the 16 log10 band medians and returns the score, with centering, scaling and the error inside it, so the board computes only the PSD, the medians and log10.
+  - Training data: settled normal running from two days with no known table bursts, S50's four recordings and S57's four (40 windows). Everything else is unseen test data. Threshold as in S53: each training recording scored by a model trained on the other seven, the highest score times 3 → **0.467**.
+  - Five models from seeds 0–4, their scores averaged: one model alone gives a threshold anywhere from 0.50 to 0.89 depending on the seed (→ P30).
+  - Results of the final model on unseen windows (flagged / total; the rotation-peak baseline with threshold 3 × the highest training peak alongside):
+
+    | Test set | Expected | Autoencoder | Rotation peak | Scores |
+    |---|---|---|---|---|
+    | Normal, other day (S55 normals) | normal | 5/20 | 0/20 | 0.07–3.5 |
+    | Normal, settled after switch-on (S48, S49) | normal | 4/48 | 0/48 | 0.04–3.3 |
+    | Normal, after restarts (S52, S54) | normal | 0/56 | 27/56 | 0.05–0.3 |
+    | Spin-up after switch-on (S48, S49) | normal | 15/54 | 0/54 | 0.04–12.3 |
+    | Blocked intake (S50) | fault | **15/15** | 0/15 | 0.61–1.1 |
+    | Blade rub (S55) | fault | **20/20** | 0/20 | 53–196 |
+    | Fan off (S50) | fan off | 5/5 | 0/5 | 5.5–6.0 |
+
+  - The false alarms are the known ones: the 5–55 Hz bursts and the two unexplained `s2-rub-trial-normal` windows (S56, P27), the bursts in S49 and the single S48 window (S53), and the spin-ups, which the board program won't judge (P25). Fan off is handled before the model, by the missing rotation line.
+  - Little room for a lighter block: the lowest blocked score is 1.3× the threshold (Next).
+  - The float ONNX model matches numpy within 2e-7. The int8 model (static, QDQ, the four matrix multiplies of each model quantized, calibrated on the training windows) gives scores typically within 2% of float, at most 7% on blocked windows and 21% on a spin-up window, whose input lies outside the calibration range. Its verdicts match on all 218 test windows. A first int8 export flagged nothing (→ P29).
+
 ### Problems
 
 - **P28. The rub's strength changes from one insertion to the next.** Found in S55.
@@ -386,6 +406,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: not known. Likely how the tie sits in the guard gap (angle, twist, how far it bows toward the blades), which sliding it in to the stop doesn't fix.
   - Effect: the rub is one fault at a spread of strengths, not one level. All four are far above the autoencoder's threshold (S56), so detection is unaffected; it matters for any claim about how light a rub can be caught.
   - Status: open. A lighter rub, with the tie pulled partly back, would test how much margin there is.
+- **P29. The first int8 model flagged nothing, faults included.** Found in S58.
+  - Symptom: the int8 export scored every window, blade rub included, no higher than the normal training windows (at most about 0.012), so 0 windows were flagged; the float model flagged all faults.
+  - Cause: static quantization fixes each tensor's range from the calibration data, normal windows only. First the score output itself was quantized, so it saturated at the highest training score. With only the matrix multiplies quantized it still missed most faults: the scaled input is clipped to its normal range before the first matrix multiply, and the error was computed against that same clipped tensor, so the part of a fault outside the normal range dropped out of the error.
+  - Fix: quantize only the matrix multiplies, and compute the error against a second, unquantized copy of the scaled input. The reconstruction may stay clipped to the normal range; that is what the model should output anyway.
+  - Status: fixed; int8 verdicts match float on all 218 test windows (S58).
+- **P30. With one autoencoder, the threshold depends on the training seed.** Found in S58.
+  - Symptom: trained on the same eight recordings, seeds 0–3 gave thresholds of 0.89, 0.50, 0.59 and 0.77, and caught 9, 15, 15 and 7 of 15 blocked windows; the blocked scores themselves stayed at 0.54–1.2.
+  - Cause: the threshold is 3× the single highest held-out score, so one model that happens to reconstruct one recording badly moves it a lot.
+  - Fix: average the scores of five models trained from different seeds. Four groups of five seeds gave thresholds of 0.435–0.474, each catching 15/15 blocked and flagging 0/56 restart windows. No fault data was used to choose this.
+  - Status: fixed; the board runs the five-model average as one ONNX graph.
 
 ### Next
 
@@ -394,8 +424,8 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
-- Train the model, quantize to int8, export to ONNX.
-- On the board: one C program reading the FIFO stream, computing the model's input, running it with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
-- Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one, S53), and on a fan off for hours, to see whether S48 and S52 repeat.
+- On the board: one C program reading the FIFO stream, computing the model's input (settings in `model/ae.json`), running `model/ae_int8.onnx` with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
+- Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one: the lowest blocked score is 1.3× the threshold, S58), and on a fan off for hours, to see whether S48 and S52 repeat.
+- Fold `ae_check.py` into `train.py` or retire it; `train.py` now holds the model and the evaluation.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.
 - Open low-priority items: P17, P21.

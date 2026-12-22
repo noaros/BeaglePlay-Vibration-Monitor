@@ -440,6 +440,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - The rotation peak (median 5.9e-3) dropped below 5.45e-3 in 14 windows, two of them flagged; the other 12 scored at most 0.17. So a drop in the rotation peak does not bring a false alarm by itself (P33).
   - 0 FIFO overflows; features 6.4 ms, model 1.4 ms; CPU 5.8 s user + 55.7 s system over 3600 s (1.7% of one core); 28 MB.
 
+- **S67.** Rewrote the README: what the project is, its results (live detection, PC test set, cost on the board, FIFO against one interrupt per sample, the reference threshold), its limits, how it works, and how to build, flash, run and train. Every number is from this log. While checking them, found that S62–S64 hold 171 settled windows, not 135 as first written in P33 (corrected there).
+
 ### Problems
 
 - **P28. The rub's strength changes from one insertion to the next.** Found in S55.
@@ -470,7 +472,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **P33. Live, settled normal running gets short false alarms.** Found in S62.
   - Symptom: in each 6 min run, two flagged windows within 10 s of each other with the fan settled: 1.8 and 2.1 at 120–125 s (laptop on the table), 0.85 and 1.78 at 295 s and 305 s (laptop off the table). Every other settled window scored at most 0.44.
   - Cause: not known. In both S62 cases the rotation peak dropped at the same time (8.4e-3 to 7.6e-3 in run 1; 8.2e-3 to 6.2e-3 in run 2), but in S66 it dropped in 12 windows that scored normally, so that is not the cause on its own. With the bands printed (S66), one flagged pair is a 5–55 Hz burst like the table bursts of P27, and one window a 1–2 dB rise between 256 and 809 Hz.
-  - Effect: 4 of 135 settled windows flagged over S62–S64, 3 of 720 in the 60 min of S66 (0.42%); never 3 in a row, so 0 ALARMs. The faults flag every window (S58, S61, S65).
+  - Effect: 4 of 171 settled windows flagged over S62–S64 (an earlier count here said 135), 3 of 720 in the 60 min of S66 (0.42%); never 3 in a row, so 0 ALARMs. The faults flag every window (S58, S61, S65).
   - Fix: `vibmon` raises ALARM only after 3 FAULT windows in a row (S64), which none of these reach; each window's verdict is still printed, so per-window false-alarm rates can still be reported. `-v` prints the bands, to check the next one against the rotation peak.
   - Status: worked around (S64); cause still not known. Whether anything was disturbed in S62 is not known.
 
@@ -481,7 +483,7 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
-- The board program catches both faults live and stays quiet on normal running (S61–S65). The FIFO sample-loss and jitter numbers are in S39. The false-alarm rate over 60 min is in S66. Still to do: tests on another day (below), and the README's results.
+- The board program catches both faults live and stays quiet on normal running (S61–S65). The FIFO sample-loss and jitter numbers are in S39. The false-alarm rate over 60 min is in S66. The README now has the results (S67). Still to do: tests on another day (below), then update the README with them.
 - Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one: the lowest blocked score is 1.3× the threshold, S58), and on a fan off for hours, to see whether S48 and S52 repeat.
 - Fold `ae_check.py` into `train.py` or retire it; `train.py` now holds the model and the evaluation.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.

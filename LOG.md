@@ -399,6 +399,11 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Little room for a lighter block: the lowest blocked score is 1.3× the threshold (Next).
   - The float ONNX model matches numpy within 2e-7. The int8 model (static, QDQ, the four matrix multiplies of each model quantized, calibrated on the training windows) gives scores typically within 2% of float, at most 7% on blocked windows and 21% on a spin-up window, whose input lies outside the calibration range. Its verdicts match on all 218 test windows. A first int8 export flagged nothing (→ P29).
 
+- **S59.** Added ONNX Runtime to the image. TI's `meta-arago-extras` layer has the recipe (1.20.1), so `kas.yml` adds `meta-arago` and `meta-openembedded` (`meta-oe`, `meta-python`, `meta-networking`, which it depends on) and `meta-ti-extras`, all pinned to commits. `vibmon-image` installs `onnxruntime` and leaves 512 MB free on `/` (`IMAGE_ROOTFS_EXTRA_SPACE`) for recordings and the board program.
+  - ONNX Runtime 1.20.1 needs abseil 20240722. `meta-arago-extras` upgrades abseil to it only for TI's own `arago` distro, and this image uses `poky`, so `meta-vibmon` applies the same upgrade with a `bbappend`.
+  - `meta-vibmon` carries its own copy of the onnxruntime recipe without the unit tests and Python bindings, and TI's copy is masked (→ P32).
+  - Build: the first try ran the PC out of memory (→ P31) and the second filled the disk (→ P32). The third, with the trimmed recipe, finished: 7822 tasks, all succeeded. The image manifest lists `onnxruntime` 1.20.1 and `onnx` 1.16.1 with their runtime dependencies (protobuf 4.25.8, re2, abseil 20240722). The package holds `libonnxruntime.so.1.20.1`, 13 MB. The image is 36.5 MB as `.wic.xz`, 1.0 GB written out. Not yet flashed.
+
 ### Problems
 
 - **P28. The rub's strength changes from one insertion to the next.** Found in S55.
@@ -416,6 +421,16 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Cause: the threshold is 3× the single highest held-out score, so one model that happens to reconstruct one recording badly moves it a lot.
   - Fix: average the scores of five models trained from different seeds. Four groups of five seeds gave thresholds of 0.435–0.474, each catching 15/15 blocked and flagging 0/56 restart windows. No fault data was used to choose this.
   - Status: fixed; the board runs the five-model average as one ONNX graph.
+- **P31. The ONNX Runtime build ran the PC out of memory.** Found in S59.
+  - Symptom: the host froze and had to be hard rebooted; the kernel's out-of-memory killer had killed the desktop app. Seven build tasks were left half done.
+  - Cause: the build ran 8 tasks at once, each compiling with 8 jobs. protobuf, boost, numpy and the other C++ packages ONNX Runtime pulls in each use far more memory per compile job than the earlier image did, and the host has 14 GB and no swap.
+  - Fix: cleaned the seven half-done recipes and rebuilt with 4 tasks × 4 jobs (`BB_NUMBER_THREADS=4`, `PARALLEL_MAKE="-j 4"`) and the build container capped at 10 GB, so running out of memory fails the build instead of freezing the host.
+  - Status: fixed (S59).
+- **P32. The ONNX Runtime build filled the disk.** Found in S59.
+  - Symptom: ONNX Runtime compiled, then packaging failed with "No space left on device"; the build disk was full.
+  - Cause: TI's recipe builds and installs the unit-test programs whatever its settings say, and they are large: the recipe's work directory reached 17 GB.
+  - Fix: `meta-vibmon` carries a copy of the recipe with the unit tests and Python bindings taken out (CMake told to build neither), and TI's copy is masked in `kas.yml`. The patches are copied unchanged.
+  - Status: fixed (S59).
 
 ### Next
 
@@ -424,7 +439,7 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
-- On the board: one C program reading the FIFO stream, computing the model's input (settings in `model/ae.json`), running `model/ae_int8.onnx` with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
+- ONNX Runtime is in the image (S59); flash it once the board's recordings are copied off, since flashing wipes them. Then on the board: one C program reading the FIFO stream, computing the model's input (settings in `model/ae.json`), running `model/ae_int8.onnx` with ONNX Runtime's C API and printing a verdict every 5 s, with the rotation-peak baseline from the same spectrum; built into the image by a recipe.
 - Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one: the lowest blocked score is 1.3× the threshold, S58), and on a fan off for hours, to see whether S48 and S52 repeat.
 - Fold `ae_check.py` into `train.py` or retire it; `train.py` now holds the model and the evaluation.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.

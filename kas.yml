@@ -34,10 +34,31 @@ repos:
     commit: 1b07747ad068ca7debcd3c7a6c8f9f9cb3ba4301
     layers:
       meta-ti-bsp:
+      meta-ti-extras:
+
+  # ONNX Runtime comes from TI's meta-arago-extras, which needs meta-oe and meta-networking.
+  meta-openembedded:
+    url: https://git.openembedded.org/meta-openembedded
+    branch: scarthgap
+    commit: 4cfdccb464215941c86909ed2539908d6e264adb
+    layers:
+      meta-oe:
+      meta-python:
+      meta-networking:
+
+  meta-arago:
+    url: https://git.yoctoproject.org/meta-arago
+    branch: scarthgap
+    commit: dd1b7f9b85c093931f3eed954d28eb6f52e271c1
+    layers:
+      meta-arago-extras:
 
 local_conf_header:
   base: |
     INHERIT += "rm_work"
+  onnxruntime: |
+    # meta-vibmon carries its own onnxruntime recipe (shared library only, no unit tests).
+    BBMASK += "meta-arago-extras/recipes-framework/onnxruntime/"
   dev-login: |
     # Lab board, reached only over its serial console (no SSH server in the image).
     EXTRA_IMAGE_FEATURES += "empty-root-password allow-root-login"

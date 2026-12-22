@@ -11,6 +11,13 @@ IMAGE_INSTALL += " \
     kernel-module-rtc-ti-k3 \
 "
 
+# ONNX Runtime's C API for the board program (shared library only).
+IMAGE_INSTALL += "onnxruntime"
+
+# Room for recordings and the board program: 512 MB free on / (core-image-minimal
+# leaves only a few MB).
+IMAGE_ROOTFS_EXTRA_SPACE = "524288"
+
 # uEnv.txt on the boot partition makes U-Boot apply the BMI160 overlay.
 IMAGE_EFI_BOOT_FILES:append = " uEnv.txt"
 do_image_wic[depends] += "vibmon-uenv:do_deploy"

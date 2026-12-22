@@ -416,6 +416,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Run 2, laptop moved off the table, started with the fan off: 2 "fan off" windows, the user switched the fan on, then "waiting" for 36 windows (180 s) while the rotation line climbed from 45.8 to 50.6 Hz. During the hold the spin-up scored up to 10.9, with 3.1 as late as 75 s, and 0.06–0.16 from 80 s on. After the hold, 34 windows: 32 normal (0.07–0.44), and 295 s and 305 s flagged at 0.85 and 1.78 (→ P33). The baseline flagged none.
   - The hold works and is long enough: the spin-up scores stayed above the threshold until 75 s here. At start the program takes the fan to be settled, so started during a spin-up it judges the spin-up (run 1).
 
+- **S63.** Repeated S62's run 2 in case anything had been disturbed: laptop off the table, started with the fan off, fan switched on from a distance, nothing touched. 2 "fan off" windows, then 36 "waiting" (spin-up scores up to 1.46; rotation already at 49.0 Hz in the first window, 50.6 Hz from 60 s), then 34 settled windows, **all normal** (0.06–0.17). The rotation peak stayed within 8.7–9.4e-3 throughout; it did not drop as it did with each false-alarm pair in S62 (P33). Baseline 0 flagged, 0 FIFO overflows, same timings and CPU as S62.
+
 ### Problems
 
 - **P28. The rub's strength changes from one insertion to the next.** Found in S55.
@@ -446,8 +448,8 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **P33. Live, settled normal running gets short false alarms.** Found in S62.
   - Symptom: in each 6 min run, two flagged windows within 10 s of each other with the fan settled: 1.8 and 2.1 at 120–125 s (laptop on the table), 0.85 and 1.78 at 295 s and 305 s (laptop off the table). Every other settled window scored at most 0.44.
   - Cause: not known. In both cases the rotation peak dropped at the same time (8.4e-3 to 7.6e-3 in run 1; 8.2e-3 to 6.2e-3 in run 2), which points at the fan itself, like the rotation-peak jumps of P26, rather than the table. The program prints only the score, so the bands can't be checked.
-  - Effect: about 3% of settled windows flagged. The faults flag every window (S58, S61), so requiring a few flagged windows in a row would remove these without missing a fault.
-  - Status: open.
+  - Effect: 4 of 102 settled windows flagged over S62 and S63 (0 of 34 in S63, where the rotation peak held steady). The faults flag every window (S58, S61), so requiring a few flagged windows in a row would remove these without missing a fault.
+  - Status: open. Whether the user disturbed anything in S62 is not known; S63 was clean.
 
 ### Next
 
@@ -456,7 +458,7 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
-- The board program runs live (S61, S62). Next: decide how to handle the short false alarms (P33), add an option to print the bands, hold at start too, then run it live with each fault.
+- The board program runs live (S61–S63). Next: decide how to handle the short false alarms (P33), add an option to print the bands, hold at start too, then run it live with each fault.
 - Test on recordings from another day and with a light and a heavy block (margin 3 leaves little room for a light one: the lowest blocked score is 1.3× the threshold, S58), and on a fan off for hours, to see whether S48 and S52 repeat.
 - Fold `ae_check.py` into `train.py` or retire it; `train.py` now holds the model and the evaluation.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.

@@ -68,6 +68,8 @@ Without the FIFO each sample waits for its interrupt to be handled, and under SD
 
 **Hardware.** BeaglePlay; BMI160 breakout wired to the mikroBUS header (J21) over SPI, INT1 to the header's INT pin (`GPIO1_9`) (S18, S19); Adafruit 6 cm 5 V USB fan with 11 blades on its own USB charger, the breakout in a mini breadboard stuck to the fan's housing with its adhesive foam backing (S41–S47). The fan runs at about 50 Hz (rotation), so blade-pass is about 550 Hz, below the 809 Hz Nyquist frequency of the sensor's real 1617.8 Hz rate.
 
+![The whole setup: BeaglePlay wired to the BMI160 in a mini breadboard on the fan, clamped to the table](docs/images/setup.jpg)
+
 ![BMI160 breakout wired to the mikroBUS header](docs/images/bmi160-wiring.jpg)
 
 ![Fan with the sensor on its frame and the intake partly blocked](docs/images/fan-mount-blocked.jpg)

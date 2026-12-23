@@ -31,7 +31,7 @@ The board program raises an alarm after 3 flagged windows in a row (15 s); both 
 | Normal, another day (S55) | 5/20 flagged | 0/20 |
 | Normal, after restarts (S52, S54) | 0/56 flagged | 27/56 flagged |
 
-The five false alarms on the other day are the 5–55 Hz bursts from typing on the fan's table and two unexplained windows (S56, P27); everything was kept off the table afterwards. The rotation peak changes by up to 4× from one switch-on to the next on its own (P26), which is why the baseline both misses the faults and false-alarms after restarts.
+The five false alarms on the other day are three windows with a burst of 5–55 Hz vibration and two unexplained windows (S56, P27). The cause of the bursts is not known: the keyboard was on the fan's table, but no typing was remembered when they were recorded. With everything off the table, 20 windows showed no bursts (S57), so everything was kept off it afterwards. The rotation peak changes by up to 4× from one switch-on to the next on its own (P26), which is why the baseline both misses the faults and false-alarms after restarts.
 
 **Cost on the board**, per 5 s window on one A53 core (S61–S68):
 
@@ -61,7 +61,7 @@ Without the FIFO each sample waits for its interrupt to be handled, and under SD
 - One fan on one mount. Recordings are from two days; the live tests on the board are from the second of them (S62–S66) and a third day (S68). A lighter or heavier block and a lighter rub were not tested.
 - The blocked intake is caught with little margin: its lowest window scores 1.06× the threshold live on the first day, 2.25× on the second (1.3× on the PC test set). The card is taped on by hand each time, so a lighter block may be missed.
 - A spin-up looks like a fault to the model, so the program holds its verdict for 3 min after a switch-on or after it starts (P25). In the live runs the spin-up scores fell below the threshold within 80 s, also after the fan had been off overnight (S68).
-- Settled normal running gives an occasional flagged window, one or two at a time (P33): over the live runs, 8 of 1,007. One pair was a 5–55 Hz burst like the table bursts; two single windows were 1–3 dB rises above 256 Hz; the cause of these is unknown. The 3-in-a-row alarm rule hides these, and the per-window verdicts are still printed.
+- Settled normal running gives an occasional flagged window, one or two at a time (P33): over the live runs, 8 of 1,007. The first pair came while a laptop was on the fan's table, which may have caused it, but a similar pair came in the next run with the laptop off (S62). One pair was a 5–55 Hz burst like the table bursts; two single windows were 1–3 dB rises above 256 Hz; the cause of these is unknown. The 3-in-a-row alarm rule hides these, and the per-window verdicts are still printed.
 - Lab setup: the sensor is on jumper wires (SPI at 1 MHz), and root has an empty password on the serial console (no network login is installed).
 
 ## How it works

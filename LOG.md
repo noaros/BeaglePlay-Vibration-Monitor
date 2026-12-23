@@ -472,9 +472,33 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 - **P33. Live, settled normal running gets short false alarms.** Found in S62.
   - Symptom: in each 6 min run, two flagged windows within 10 s of each other with the fan settled: 1.8 and 2.1 at 120–125 s (laptop on the table), 0.85 and 1.78 at 295 s and 305 s (laptop off the table). Every other settled window scored at most 0.44.
   - Cause: not known. In both S62 cases the rotation peak dropped at the same time (8.4e-3 to 7.6e-3 in run 1; 8.2e-3 to 6.2e-3 in run 2), but in S66 it dropped in 12 windows that scored normally, so that is not the cause on its own. With the bands printed (S66), one flagged pair is a 5–55 Hz burst like the table bursts of P27, and one window a 1–2 dB rise between 256 and 809 Hz.
-  - Effect: 4 of 171 settled windows flagged over S62–S64 (an earlier count here said 135), 3 of 720 in the 60 min of S66 (0.42%); never 3 in a row, so 0 ALARMs. The faults flag every window (S58, S61, S65).
+  - Effect: 4 of 171 settled windows flagged over S62–S64 (an earlier count here said 135), 3 of 720 in the 60 min of S66 (0.42%), 1 of 104 on another day (S68: a 2–3 dB rise in three bands above 457 Hz, one window); never 3 in a row, so 0 ALARMs. The faults flag every window (S58, S61, S65).
   - Fix: `vibmon` raises ALARM only after 3 FAULT windows in a row (S64), which none of these reach; each window's verdict is still printed, so per-window false-alarm rates can still be reported. `-v` prints the bands, to check the next one against the rotation peak.
   - Status: worked around (S64); cause still not known. Whether anything was disturbed in S62 is not known.
+
+## 2026-12-23
+
+### Steps
+
+- **S68.** The short test session on another day (planned in Next on 2026-12-22), the day after the S57 training data and S62–S66. Fan off since the evening before, laptop and keyboard off the fan's table, mount unchanged since S47 (the user confirmed). Board booted from SD (U-Boot 2025.01), logged in, PC time 09:16. Each run with `tools/serial_run.py`; outputs `data/live/s68-*.txt`.
+  1. Cold start, `vibmon -v -n 72`: 4 "fan off" windows, the user switched the fan on from a distance, the rotation line appeared in the 25 s window at 41.1 Hz, then 36 windows "waiting" while it climbed to 50.6 Hz (from 105 s). Spin-up scores up to 6.3 in the first 35 s of rotation, below the threshold from 60 s (0.64, then 0.07–0.30). After the hold, **32/32 normal** (0.06–0.28, median 0.14).
+  2. Normal, 5 min, `vibmon -v -w 0 -n 60`: **1 of 60 windows flagged** (30 s, score 1.29), the rest 0.05–0.21; 0 ALARMs. Against each band's median over the run, that window had 457–507 Hz up 2.7 dB, 558–608 Hz up 1.6 dB and 759–809 Hz up 3.1 dB, nothing below 457 Hz up more than 0.6 dB; the rotation peak was 7.4e-3 against a median of 7.9e-3. Like the 1655 s window of S66 (a 1–2 dB rise above 256 Hz, one window). Nothing was touched (P33).
+  3. Blocked intake, card taped over part of the intake as in S50, started about 20 s after the user's go; then the rub (zip tie in the guard gap to the stop, as S55); then normal again with both removed:
+
+    | State | Model FAULT | ALARM from | Scores | Baseline FAULT | Rotation |
+    |---|---|---|---|---|---|
+    | Blocked intake | 12/12 | 15 s | 1.05–1.98 | 0/12 | 50.6 Hz |
+    | Blade rub | 12/12 | 15 s | 70–135 | 0/12 | 50.6–52.1 Hz |
+    | Normal after | 0/12 | none | 0.12–0.31 | 0/12 | 50.6 Hz |
+
+  - Against S65 (same steps, the day before): the blocked intake scored about twice as high (lowest window 2.25× the threshold, against 1.06×), the card being taped on by hand each time; the rub scored higher too (P28). Normal-after scores are about the same (0.11–0.26 in S65). The thin blocked margin of S65 did not get thinner on another day.
+  - Settled normal windows today: 1 of 104 flagged (cold start 32, normal 60, normal after 12), 0 ALARMs. With S62–S66: 8 of 1,007 (0.8%).
+  - Baseline: 0 flagged in every run, faults included, as in S65.
+  - 0 FIFO overflows in every run; features 6.4 ms, model 1.4–1.5 ms per window; CPU 1.3 s per 60 s (2% of one core); 28–29 MB maximum resident, all as in S65 and S66.
+
+### Problems
+
+- P33 seen once more (S68, one window); updated in place under 2026-12-22.
 
 ### Next
 
@@ -483,15 +507,7 @@ The goal (README) is an autoencoder trained only on normal data, run on the boar
 - Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
-- The board program catches both faults live and stays quiet on normal running (S61–S65). The FIFO sample-loss and jitter numbers are in S39. The false-alarm rate over 60 min is in S66. The README now has the results (S67). Still to do: the short test session on another day (below), then update the README with it.
-- **Short test session on another day** (planned 2026-12-22, to run on a later day; a short version of the earlier plan). It checks that the live results of S62–S66, all from the day of the S57 training data, hold on another day, mainly the blocked intake, whose margin is thin (lowest window 1.06× the threshold, S65). About 45 min at the board. Output of each run to `data/live/s68-*.txt` with `tools/serial_run.py` (the board logged in as root on the serial console first), then logged as S68 and compared with S65 and S66.
-  - Before: fan off for several hours (since the evening before); laptop, keyboard and everything else off the fan's table; ask the user whether the mount or anything on it has changed since S47 (never assume). Card in the board, powered on with USR held, logged in. Note the PC's date and time (the board's clock is not set).
-  1. Cold start: with the fan off, `tools/serial_run.py data/live/s68-cold-start.txt 400 vibmon -v -n 72`; once it prints "fan off", the user switches the fan on from a distance and touches nothing for the 6 min. Expect fan off, 180 s waiting, then normal. Checks the hold after hours off (S48 and S52 took 2–3 min to settle).
-  2. Normal: straight after, `... s68-normal.txt 330 vibmon -v -w 0 -n 60` (5 min).
-  3. Blocked: the user tapes the card over part of the intake as in S50 and types go; wait about 20 s; `... s68-blocked.txt 80 vibmon -v -w 0 -n 12`.
-  4. Rub: card off, zip tie into the guard gap to the stop as in S55, go, 20 s, `... s68-rub.txt 80 vibmon -v -w 0 -n 12`.
-  5. Normal after: tie out, go, 20 s, `... s68-normal-after.txt 80 vibmon -v -w 0 -n 12`.
-  - Afterwards: update the README's Results and Limits with S68 (and the Career résumé drafts if a number changes, with approval). If the blocked intake is missed in some windows, report it as it is; don't retune the threshold on this data.
+- The board program catches both faults live and stays quiet on normal running (S61–S65), on another day as well (S68). The FIFO sample-loss and jitter numbers are in S39. The false-alarm rate over 60 min is in S66. The README has the results (S67), updated with S68.
 - Left out on purpose (2026-12-22): a light and a heavy block, and a lighter rub (P28).
 - Fold `ae_check.py` into `train.py` or retire it; `train.py` now holds the model and the evaluation.
 - Deferred: a faster SPI clock (now 1 MHz for the jumper wires; the BMI160 allows 10 MHz) to cut the FIFO's CPU cost (S39). It doesn't affect data quality or loss. Revisit if on-board inference turns out short of CPU, or once the sensor has a soldered connection; check samples with `tools/stream.sh` at each step up.

@@ -2,22 +2,25 @@
 
 An edge AI vibration monitor on a BeaglePlay (TI AM625) running a minimal custom Yocto Linux image. A BMI160 accelerometer on the mikroBUS header, described by a device-tree overlay, is read at 1600 Hz through the mainline `bmi160` IIO driver, extended here with the hardware FIFO support it lacks (a watermark interrupt instead of one interrupt per sample), carried as a patch to TI's 6.12 kernel. An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime's C API and detects two faults on a small USB fan: blade rub (a strip of zip tie slid through the guard into the blades' path) and a blocked intake (part of an index card taped over it). It is compared against a threshold on the vibration peak at the fan's rotation frequency, which, like the model, uses only normal data.
 
-The full record of what was done, measured and went wrong is in [LOG.md](LOG.md) (steps S1–S66, problems P1–P33); the step numbers below point into it.
+The full record of what was done, measured and went wrong is in [LOG.md](LOG.md) (steps S1–S68, problems P1–P33); the step numbers below point into it.
 
 ## Results
 
 All on one fan, one sensor mount and one board. Detection is counted per 5 s window.
 
-**Detection, live on the board** (S62–S66; outputs in [`data/live/`](data/live/)):
+**Detection, live on the board** (S62–S66, and S68 on another day; outputs in [`data/live/`](data/live/)):
 
 | State | Windows flagged by the model | Rotation-peak baseline |
 |---|---|---|
 | Blade rub | **12/12** (scores 40–85; threshold 0.467) | 0/12 |
+| Blade rub, another day | **12/12** (scores 70–135) | 0/12 |
 | Blocked intake | **12/12** (scores 0.49–1.00) | 0/12 |
+| Blocked intake, another day | **12/12** (scores 1.05–1.98) | 0/12 |
 | Normal, 60 min run | **3/720 (0.42%)**, 0 alarms | 0/720 |
 | Normal, four 6 min runs, settled windows | 4/171, 0 alarms | 0/171 |
+| Normal, another day, after hours off (cold start, 5 min, after the faults) | 1/104, 0 alarms | 0/104 |
 
-The board program raises an alarm after 3 flagged windows in a row (15 s); both faults reached it at 15 s, and normal running never did. The model's scores on recordings match between the PC and the board to three decimals (S61, S64).
+The board program raises an alarm after 3 flagged windows in a row (15 s); both faults reached it at 15 s on both days, and normal running never did. The model's scores on recordings match between the PC and the board to three decimals (S61, S64).
 
 **Detection on recorded test data, PC** (S58; windows the model never saw in training):
 
@@ -30,7 +33,7 @@ The board program raises an alarm after 3 flagged windows in a row (15 s); both 
 
 The five false alarms on the other day are the 5–55 Hz bursts from typing on the fan's table and two unexplained windows (S56, P27); everything was kept off the table afterwards. The rotation peak changes by up to 4× from one switch-on to the next on its own (P26), which is why the baseline both misses the faults and false-alarms after restarts.
 
-**Cost on the board**, per 5 s window on one A53 core (S61–S66):
+**Cost on the board**, per 5 s window on one A53 core (S61–S68):
 
 | | |
 |---|---|
@@ -55,10 +58,10 @@ Without the FIFO each sample waits for its interrupt to be handled, and under SD
 
 ### Limits
 
-- One fan on one mount, recorded over two days; the live tests on the board were all on one day. Not yet tested live on another day, with a lighter or heavier block, or after the fan has been off for hours.
-- The blocked intake is caught with little margin: its lowest window scores 1.06× the threshold live (1.3× on the PC test set), so a lighter block may be missed.
-- A spin-up looks like a fault to the model, so the program holds its verdict for 3 min after a switch-on or after it starts (P25). In the live runs the spin-up scores fell below the threshold within 80 s.
-- Settled normal running gives an occasional flagged window, one or two at a time (P33): over the live runs, 7 of 903. One pair was a 5–55 Hz burst like the table bursts; the cause of the others is unknown. The 3-in-a-row alarm rule hides these, and the per-window verdicts are still printed.
+- One fan on one mount. Recordings are from two days; the live tests on the board are from the second of them (S62–S66) and a third day (S68). A lighter or heavier block and a lighter rub were not tested.
+- The blocked intake is caught with little margin: its lowest window scores 1.06× the threshold live on the first day, 2.25× on the second (1.3× on the PC test set). The card is taped on by hand each time, so a lighter block may be missed.
+- A spin-up looks like a fault to the model, so the program holds its verdict for 3 min after a switch-on or after it starts (P25). In the live runs the spin-up scores fell below the threshold within 80 s, also after the fan had been off overnight (S68).
+- Settled normal running gives an occasional flagged window, one or two at a time (P33): over the live runs, 8 of 1,007. One pair was a 5–55 Hz burst like the table bursts; two single windows were 1–3 dB rises above 256 Hz; the cause of these is unknown. The 3-in-a-row alarm rule hides these, and the per-window verdicts are still printed.
 - Lab setup: the sensor is on jumper wires (SPI at 1 MHz), and root has an empty password on the serial console (no network login is installed).
 
 ## How it works

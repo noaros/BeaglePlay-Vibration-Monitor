@@ -2,7 +2,7 @@
 
 An edge AI vibration monitor on a BeaglePlay (TI AM625) running a minimal custom Yocto Linux image. A BMI160 accelerometer on the mikroBUS header, described by a device-tree overlay, is read at 1600 Hz through the mainline `bmi160` IIO driver, extended here with the hardware FIFO support it lacks (a watermark interrupt instead of one interrupt per sample), carried as a patch to TI's 6.12 kernel. An int8 autoencoder, trained only on normal vibration data, runs on the Cortex-A53 cores with ONNX Runtime's C API and detects two faults on a small USB fan: blade rub (a strip of zip tie slid through the guard into the blades' path) and a blocked intake (part of an index card taped over it). It is compared against a threshold on the vibration peak at the fan's rotation frequency, which, like the model, uses only normal data.
 
-The full record of what was done, measured and went wrong is in [LOG.md](LOG.md) (steps S1–S68, problems P1–P33); the step numbers below point into it.
+The full record of what was done, measured and went wrong is in [LOG.md](LOG.md) (steps S1–S68, problems P1–P33); the step numbers below point into it. For a shorter, high-level version of the same story, read [LOG-SUMMARY.md](LOG-SUMMARY.md) first.
 
 ## Results
 
@@ -144,3 +144,4 @@ It reads the recordings in `data/rec/` and writes `model/ae.onnx`, `model/ae_int
 | `data/rec/` | Raw recordings: s16le x, y, z at 1617.8 Hz, with a `.txt` for each |
 | `data/live/` | Output of the live runs on the board |
 | `LOG.md` | Steps and problems, in order |
+| `LOG-SUMMARY.md` | The log summarized: stages, the problems that mattered, where it ended |

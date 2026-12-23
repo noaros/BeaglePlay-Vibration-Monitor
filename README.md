@@ -31,7 +31,7 @@ The board program raises an alarm after 3 flagged windows in a row (15 s); both 
 | Normal, another day (S55) | 5/20 flagged | 0/20 |
 | Normal, after restarts (S52, S54) | 0/56 flagged | 27/56 flagged |
 
-The five false alarms on the other day are three windows with a burst of 5–55 Hz vibration and two unexplained windows (S56, P27). The cause of the bursts is not known: the keyboard was on the fan's table, but no typing was remembered when they were recorded. With everything off the table, 20 windows showed no bursts (S57), so everything was kept off it afterwards. The rotation peak changes by up to 4× from one switch-on to the next on its own (P26), which is why the baseline both misses the faults and false-alarms after restarts.
+The five false alarms on the other day are three windows with a burst of 5–55 Hz vibration and two unexplained windows (S56, P27). The cause of the bursts is not known, but possibly related to laptop on the fan's table. With everything off the table, 20 windows showed no bursts (S57), so everything was kept off it afterwards. The rotation peak changes by up to 4× from one switch-on to the next on its own (P26), which is why the baseline both misses the faults and false-alarms after restarts.
 
 **Cost on the board**, per 5 s window on one A53 core (S61–S68):
 

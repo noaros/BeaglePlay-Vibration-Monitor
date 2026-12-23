@@ -316,7 +316,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
   - Each start settles on a different level, from the warm set's 19 (S50) to the 68 seen after the hour off (S52), and while running the level now and then changes within a few seconds. Speed, airflow noise and the 16 bands stay at S50's normal levels (within 0.8 dB) in all four. → P26.
   - `tools/ae_check.py` now scores these restarts too (56 restart windows with S52's). At margin 3, seeds 0–3: autoencoder 0–1 of 56 flagged per left-out recording, still 0/20 false alarms and 60/60 blocked caught; rotation-peak baseline 27–46 of 56 flagged and 0/60 blocked caught.
-  - One window of `s2-eve-restart-0` (10–15 s) scores 1.55, above the threshold; there the 5–55 Hz band is 4.7 dB above S50's normal mean while the rest stays within 0.5 dB. It was recorded about when the user was typing on the keyboard, which stands on the same table as the fan. → P27.
+  - One window of `s2-eve-restart-0` (10–15 s) scores 1.55, above the threshold; there the 5–55 Hz band is 4.7 dB above S50's normal mean while the rest stays within 0.5 dB. It was recorded about when the user was typing on the laptop, which stands on the same table as the fan. → P27.
 
 ### Problems
 
@@ -338,11 +338,11 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - Status: cause understood well enough to work with; open as a limit on the baseline and on the imbalance fault.
 - **P27. Typing on the fan's table shows up as a burst of 5–55 Hz vibration that the autoencoder flags.** Found in S54.
   - Symptom: single 5 s windows score 1.5–3.8, far above the threshold, with the 5–55 Hz band 4.7–7.2 dB above normal and the other bands near normal: one in `s2-eve-restart-0` (S54) and three at 165–185 s in `s2-normal-warm-start` (S49), the windows that broke `--normals all` in S53.
-  - Cause: something brief reaching the sensor through the table. The keyboard stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
+  - Cause: something brief reaching the sensor through the table. The laptop stands on the same table as the fan, and the S54 window was recorded about when the user was typing. The S49 windows are not tied to anything, so typing is the likely cause there too, not confirmed.
   - Effect: false alarms on single windows, and normal training data that contains such bursts pushes the threshold up until the blocked intake falls under it (S53).
-  - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the keyboard on the fan's table but no typing remembered. So the cause is not known: typing is not confirmed, and anything reaching the table may do it. One guess, not checked: the room's HVAC, which turns on and off.
-  - Checked in S57: with the keyboard and everything else off the table, 20 windows show no bursts (5–55 Hz within 0.4 dB of S50) and none is flagged at margin 3. This points to things on or touching the table, but the HVAC didn't come on during S57, so it remains possible; neither is pinned down.
-  - Status: open. Keep the keyboard off the fan's table, and nothing else touching it, while recording; leave the S49 burst windows out of training. For the board program, a verdict that needs two windows in a row would ignore single bursts, but not the three in a row of S56.
+  - Seen again in S56: three windows of the day's normal recordings with the 5–55 Hz band 3–7 dB up, the laptop on the fan's table but no typing remembered. So the cause is not known: typing is not confirmed, and anything reaching the table may do it. One guess, not checked: the room's HVAC, which turns on and off.
+  - Checked in S57: with the laptop and everything else off the table, 20 windows show no bursts (5–55 Hz within 0.4 dB of S50) and none is flagged at margin 3. This points to things on or touching the table, but the HVAC didn't come on during S57, so it remains possible; neither is pinned down.
+  - Status: open. Keep the laptop off the fan's table, and nothing else touching it, while recording; leave the S49 burst windows out of training. For the board program, a verdict that needs two windows in a row would ignore single bursts, but not the three in a row of S56.
 
 ## 2026-12-22
 
@@ -350,7 +350,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 - **S55.** Recorded the second fault, blade rub, with the series 2 mount unchanged (S47). The board first came up from the eMMC and was restarted with USR held (P18); fan warm (about 10 min running), recordings 30 s, at least 20 s after each change, 0 overflows, md5 matching.
   - The rub: a piece of cut zip tie, about 4 mm wide, slid all the way in through a gap in the half guard on the intake face and pulled all the way out again, the frame steadied by hand each time. It lies flat across the whole frame opening with its toothed side toward the blades, which strike its flat face; how much of each blade it touches is not known. With it in, the fan gives a loud buzz. A cut index card was considered first and dropped: wider, so it would also block the intake (S50) and mix the two faults. No visible wear on the tie after the session.
-  - Trial pair first, `s2-rub-trial-normal` then `s2-rub-trial-rub`, then the series with the tie still in: `s2-rub-1`, `s2-rub-normal-1`, `s2-rub-2`, `s2-rub-normal-2`, `s2-rub-3`, `s2-rub-normal-3`. The keyboard stayed on the fan's table (→ P27).
+  - Trial pair first, `s2-rub-trial-normal` then `s2-rub-trial-rub`, then the series with the tie still in: `s2-rub-1`, `s2-rub-normal-1`, `s2-rub-2`, `s2-rub-normal-2`, `s2-rub-3`, `s2-rub-normal-3`. The laptop stayed on the fan's table (→ P27).
   - Per 5 s window, bands as 16 equal-width medians over 5–809 Hz against the mean of the four normal recordings of the day:
 
     | Recording | Speed (Hz) | Rotation peak, 1e-3 (m/s²)²/Hz | Blade-pass (540–590 Hz) peak, 1e-5 | Bands vs normal (dB) |
@@ -372,7 +372,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
   - The day's normal windows: 5/20 flagged at margin 3 (10–12/20 at margin 1), the baseline 0/20. Three are bursts in the 5–55 Hz band with the rest within about 1 dB of S50: the first 5 s of `s2-rub-normal-1` (+5.2 dB, score 2.2) and 5–20 s of `s2-rub-normal-3` (+3.2, +6.6, +7.3 dB; scores 0.9–4.0). → P27. The other two are the first two windows of `s2-rub-trial-normal`, with +1.2 to +2.5 dB at 256, 557 and 758 Hz; not explained.
   - The rest of the day's normal windows score 0.05–0.22, many of them above the margin 1 threshold: the day-to-day spread is larger than the spread within S50, which margin 3 covers here.
   - Script for this check: not committed (a few lines on top of `tools/ae_check.py`); to be folded into it when the training set is redone.
-- **S57.** Recorded normal running with the keyboard, and everything else, off the fan's table (P27). Mount unchanged (S47); the fan had been running for hours; nothing touched during the recordings. Four 30 s recordings back to back, started 20 s after the table was cleared: `s2-kboff-normal-1` to `-4`. 0 overflows, md5 matching.
+- **S57.** Recorded normal running with the laptop, and everything else, off the fan's table (P27). Mount unchanged (S47); the fan had been running for hours; nothing touched during the recordings. Four 30 s recordings back to back, started 20 s after the table was cleared: `s2-kboff-normal-1` to `-4`. 0 overflows, md5 matching.
   - Scored as in S56 (autoencoder trained on S50's four normal recordings, 5 s windows, seeds 0–3): **0/20 windows flagged at margin 3** in every seed; at margin 1, 1–13/20 depending on the seed, with scores 0.05–0.18 against thresholds of 0.10–0.15, the same day-to-day spread as S56.
   - No bursts: the 5–55 Hz band stays within −0.4 to +0.2 dB of S50's normal mean in every window, and the other bands within −0.6 to +0.9 dB. The rotation peak is 8.0–8.5e-3 in every window (S50's highest: 19.3e-3).
   - Nothing happened in the room during the recordings, and the HVAC didn't come on (user).
@@ -480,7 +480,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 ### Steps
 
-- **S68.** The short test session on another day (planned in Next on 2026-12-22), the day after the S57 training data and S62–S66. Fan off since the evening before, laptop and keyboard off the fan's table, mount unchanged since S47 (the user confirmed). Board booted from SD (U-Boot 2025.01), logged in, PC time 09:16. Each run with `tools/serial_run.py`; outputs `data/live/s68-*.txt`.
+- **S68.** The short test session on another day (planned in Next on 2026-12-22), the day after the S57 training data and S62–S66. Fan off since the evening before, laptop off the fan's table, mount unchanged since S47 (the user confirmed). Board booted from SD (U-Boot 2025.01), logged in, PC time 09:16. Each run with `tools/serial_run.py`; outputs `data/live/s68-*.txt`.
   1. Cold start, `vibmon -v -n 72`: 4 "fan off" windows, the user switched the fan on from a distance, the rotation line appeared in the 25 s window at 41.1 Hz, then 36 windows "waiting" while it climbed to 50.6 Hz (from 105 s). Spin-up scores up to 6.3 in the first 35 s of rotation, below the threshold from 60 s (0.64, then 0.07–0.30). After the hold, **32/32 normal** (0.06–0.28, median 0.14).
   2. Normal, 5 min, `vibmon -v -w 0 -n 60`: **1 of 60 windows flagged** (30 s, score 1.29), the rest 0.05–0.21; 0 ALARMs. Against each band's median over the run, that window had 457–507 Hz up 2.7 dB, 558–608 Hz up 1.6 dB and 759–809 Hz up 3.1 dB, nothing below 457 Hz up more than 0.6 dB; the rotation peak was 7.4e-3 against a median of 7.9e-3. Like the 1655 s window of S66 (a 1–2 dB rise above 256 Hz, one window). Nothing was touched (P33).
   3. Blocked intake, card taped over part of the intake as in S50, started about 20 s after the user's go; then the rub (zip tie in the guard gap to the stop, as S55); then normal again with both removed:
@@ -504,7 +504,7 @@ Steps are numbered S1, S2, … and problems P1, P2, …, both continuing across 
 
 The goal (README) is an autoencoder trained only on normal data, run on the board with ONNX Runtime and compared with the rotation-peak threshold. `detect.py`'s 300–420 Hz threshold is a reference only, so it is not ported to the board on its own; the board gets one C program built around the model.
 
-- Keep the keyboard, and anything else, off the fan's table for all further recordings (P27, S57).
+- Keep the laptop, and anything else, off the fan's table for all further recordings (P27, S57).
 - Switch-ons (P25), decided 2026-12-22: the board program holds verdicts after a switch-on, from when the rotation line appears until about 3 min later (cold spin-up settles in 2–3 min, S48, S52), and reports that it is waiting. The model is unchanged. Giving the model the speed instead stays a possible later improvement.
 - Second fault recorded (S55, S56). Possible extra: a lighter rub, the tie pulled partly back (P28).
 - The board program catches both faults live and stays quiet on normal running (S61–S65), on another day as well (S68). The FIFO sample-loss and jitter numbers are in S39. The false-alarm rate over 60 min is in S66. The README has the results (S67), updated with S68.
